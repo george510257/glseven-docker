@@ -11,7 +11,8 @@
 cp .env.local.example .env.local
 # sit：cp .env.sit.example .env.sit，并按机器修改 DOCKER_VOLUME / KAFKA_EXTERNAL_HOST
 
-# 2. 首次初始化（一次性，需 sudo）：/etc/hosts 追加 24 个主机名（服务二级域名 = 容器名，门户为 portal，零别名）
+# 2. 域名：*.glseven.local 由通配 DNS 指向测试服务器（31.100），常规使用无需 /etc/hosts；
+#    以下 hosts 行为离线/本地 profile 兜底，可选执行。
 echo '127.0.0.1 portal.glseven.local gitlab.glseven.local mysql.glseven.local redis.glseven.local mongo.glseven.local mongo-express.glseven.local adminer.glseven.local rabbitmq.glseven.local kafka.glseven.local etcd.glseven.local prometheus.glseven.local grafana.glseven.local elk.glseven.local openldap.glseven.local php-ldap-admin.glseven.local keycloak.glseven.local nacos.glseven.local xxl-job-admin.glseven.local nexus3.glseven.local portainer.glseven.local apisix.glseven.local ollama.glseven.local open-webui.glseven.local moontv.glseven.local iptv.glseven.local' | sudo tee -a /etc/hosts
 
 # 3. 启动：--profile 选择档案；首次必须显式指定，之后可省略（沿用 .glseven-profile）
@@ -143,6 +144,70 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 - 控制台（8080）与 admin 鉴权一直默认开启；`NACOS_AUTH_TOKEN` / `NACOS_AUTH_IDENTITY_*` 是镜像 entrypoint 的必填项，不能删除。
 - 首次访问控制台时按提示初始化管理员用户 `nacos` 的密码；之后客户端需带凭据连接。
 - 回滚：只把 `NACOS_AUTH_ENABLE` 设为 `false` 并重建 nacos；不要删除 token/identity。
+
+### 统一账号（SSO）
+
+OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；应用按能力接入（OIDC 或 LDAP）。`*.glseven.local` 由通配 DNS 解析到测试服务器（31.100）；容器内 issuer 通过 Docker 网络别名 `keycloak.glseven.local` 解析，不依赖宿主 hosts。
+
+**账号（开发默认，生产前必须修改）**
+
+| 账号 | 口令 | 角色 |
+|---|---|---|
+| `admin` | `admin123` | 统一超级管理员（`glseven-admins`） |
+| `demo` | `Demo@2026` | 普通用户（`glseven-users`） |
+
+**接入矩阵**
+
+| 服务 | 方式 | 说明 |
+|---|---|---|
+| Grafana | OIDC | `glseven-admins` → GrafanaAdmin，其余 Viewer；本地 admin 仍可登录 |
+| Open WebUI | OIDC | 关闭本地注册；全新卷首个 OAuth 用户为管理员，存量卷需由本地 admin **提权**（Settings → Users → 角色） |
+| GitLab（仅 sit） | OIDC | 自动建号；管理员权限仍由 GitLab 本地管理 |
+| Portainer | OAuth | 见下方 UI 配置 |
+| Nexus | LDAP | 见下方 UI 配置 |
+| RabbitMQ | LDAP | `internal` 优先兜底；管理界面与 AMQP 均可用目录账号 |
+
+不接入：Nacos（仅自建账号）、XXL-Job、MoonTV、Kibana/ES（需开启 xpack security）。各应用本地账号（Grafana admin、Open WebUI admin、Keycloak bootstrap、RabbitMQ admin 等）保持原样，不随 SSO 改动。
+
+**登录与兜底**：访问各服务域名 → 跳转 `keycloak.glseven.local:8080` → `admin` / `admin123`；Keycloak 不可用时仍可用各应用本地 admin 登录。
+
+#### Portainer OAuth 配置（UI 一次）
+
+1. 用本地 admin 登录 `http://portainer.glseven.local:9000`。
+2. Settings → Authentication → OAuth，填写：
+   - Authorization URL：`http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/auth`
+   - Access token URL：`http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/token`
+   - Resource URL：`http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/userinfo`
+   - Client ID：`portainer`
+   - Client secret：见 `security/keycloak/import/glseven-realm.json` 的 `portainer` 条目
+   - Scopes：`openid profile email`
+   - User identifier：`preferred_username`
+3. 保存 → 注销 → 用「Login with OAuth」验证。本地 admin 保留。
+
+#### Nexus LDAP 配置（UI 一次）
+
+1. 用本地 admin 登录 `http://nexus3.glseven.local:8081`。
+2. Security → LDAP → Create connection：
+   - Protocol `LDAP`，Hostname `openldap`，Port `389`
+   - Search base `dc=glseven,dc=com`
+   - Authentication `Simple`，Bind DN `cn=admin,dc=glseven,dc=com`，密码见 `security/env/openldap.env`
+   - User relative DN `ou=people`，勾选 User subtree
+   - Object class `inetOrgPerson`，User ID attribute `uid`，Real name `cn`，Email `mail`
+   - Group type `Static`，Group base DN `ou=groups`，Group object class `groupOfNames`，Group ID `cn`，Group member `member`
+3. Save → Test connection → Test user login（`demo`）。本地 admin 保留。
+
+#### 凭据轮换清单
+
+| 凭据 | 位置 |
+|---|---|
+| grafana client secret | `security/keycloak/import/glseven-realm.json` + `observability/grafana/conf/config/grafana.ini` |
+| open-webui client secret | realm JSON + `apps/env/open-webui.env` |
+| gitlab client secret | realm JSON + `devops/docker-compose.yml` |
+| portainer client secret | realm JSON + Portainer UI |
+| LDAP bind（`cn=admin`） | `security/env/openldap.env` + realm JSON `bindCredential` + `security/env/phpldapadmin.env` |
+| Keycloak bootstrap admin | `security/env/keycloak.env`（仅首次初始化生效） |
+
+realm JSON 修改后不会自动覆盖已存在 realm；重新导入步骤见 `security/keycloak/README.md`。
 
 ## 存量环境迁移（10 域 → 6 域，2026-09-08 重设计）
 

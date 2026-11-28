@@ -107,3 +107,13 @@ grep -q '^auth_backends\.2 = rabbit_auth_backend_ldap$' "$RABBIT_LDAP" || fail "
 grep -q '^ldap\.servers\.1 = openldap$' "$RABBIT_LDAP" || fail "rabbitmq ldap server"
 grep -qF 'ldap.user_dn_pattern = uid=${username},ou=people,dc=glseven,dc=com' "$RABBIT_LDAP" || fail "rabbitmq user dn pattern"
 pass "rabbitmq LDAP"
+
+# ---- README / runbook ----
+grep -q '^### 统一账号（SSO）$' "$README" || fail "README missing SSO section"
+grep -q '31.100' "$README" || fail "README missing wildcard DNS note"
+grep -q '^#### Portainer OAuth 配置' "$README" || fail "README missing Portainer OAuth runbook"
+grep -q '^#### Nexus LDAP 配置' "$README" || fail "README missing Nexus LDAP runbook"
+grep -q '提权' "$README" || fail "README missing open-webui admin promotion note"
+pass "README runbook"
+
+printf 'sso config tests: OK\n'
