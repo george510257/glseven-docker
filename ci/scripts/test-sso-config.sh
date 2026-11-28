@@ -16,6 +16,7 @@ KEYCLOAK_COMPOSE="$ROOT/security/docker-compose.yml"
 RABBIT_COMPOSE="$ROOT/infra/docker-compose.yml"
 RABBIT_PLUGINS="$ROOT/infra/rabbitmq/enabled_plugins"
 RABBIT_LDAP="$ROOT/infra/rabbitmq/conf.d/10-ldap.conf"
+RABBIT_ADVANCED="$ROOT/infra/rabbitmq/advanced.config"
 README="$ROOT/README.md"
 
 # 从 realm JSON 提取指定 client 的 secret。
@@ -119,8 +120,11 @@ grep -q '^auth_backends\.1 = ldap$' "$RABBIT_LDAP" || fail "rabbitmq ldap must b
 grep -q '^auth_backends\.2 = internal$' "$RABBIT_LDAP" || fail "rabbitmq internal fallback"
 grep -q '^auth_ldap\.servers\.1 = openldap$' "$RABBIT_LDAP" || fail "rabbitmq ldap server"
 grep -qF 'auth_ldap.user_dn_pattern = uid=${username},ou=people,dc=glseven,dc=com' "$RABBIT_LDAP" || fail "rabbitmq user dn pattern"
-grep -qF 'auth_ldap.tag_queries.management = {in_group, "cn=glseven-users,ou=groups,dc=glseven,dc=com"}' "$RABBIT_LDAP" || fail "rabbitmq management tag"
-grep -qF 'auth_ldap.tag_queries.administrator = {in_group, "cn=glseven-admins,ou=groups,dc=glseven,dc=com"}' "$RABBIT_LDAP" || fail "rabbitmq administrator tag"
+[ -f "$RABBIT_ADVANCED" ] || fail "missing $RABBIT_ADVANCED"
+grep -q 'tag_queries' "$RABBIT_ADVANCED" || fail "rabbitmq tag_queries missing"
+grep -q 'cn=glseven-admins,ou=groups,dc=glseven,dc=com' "$RABBIT_ADVANCED" || fail "rabbitmq administrator tag group"
+grep -q 'cn=glseven-users,ou=groups,dc=glseven,dc=com' "$RABBIT_ADVANCED" || fail "rabbitmq management tag group"
+grep -q './rabbitmq/advanced.config:/etc/rabbitmq/advanced.config' "$RABBIT_COMPOSE" || fail "rabbitmq advanced.config mount missing"
 pass "rabbitmq LDAP"
 
 # ---- README / runbook ----
