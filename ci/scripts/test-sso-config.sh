@@ -69,3 +69,14 @@ grep -q 'keycloak.glseven.local' "$KEYCLOAK_COMPOSE" || fail "keycloak network a
 grep -q '/opt/keycloak/data/import' "$KEYCLOAK_COMPOSE" || fail "realm import mount missing"
 grep -q 'partial import' "$ROOT/security/keycloak/README.md" || fail "keycloak README missing partial import note"
 pass "keycloak realm"
+
+# ---- Grafana ----
+grep -q '^\[auth.generic_oauth\]$' "$GRAFANA_INI" || fail "grafana generic_oauth section missing"
+grep -q '^enabled = true$' "$GRAFANA_INI" || fail "grafana generic_oauth not enabled"
+grep -q '^client_id = grafana$' "$GRAFANA_INI" || fail "grafana client_id must be grafana"
+grep -q "^client_secret = $(realm_secret grafana)$" "$GRAFANA_INI" || fail "grafana client_secret mismatch"
+grep -q '^auth_url = http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/auth$' "$GRAFANA_INI" || fail "grafana auth_url"
+grep -q '^token_url = http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/token$' "$GRAFANA_INI" || fail "grafana token_url"
+grep -q '^api_url = http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/userinfo$' "$GRAFANA_INI" || fail "grafana api_url"
+grep -q "role_attribute_path = .*glseven-admins.*GrafanaAdmin" "$GRAFANA_INI" || fail "grafana role mapping"
+pass "grafana OIDC"
