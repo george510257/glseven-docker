@@ -175,12 +175,12 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 
 | 服务 | 方式 | 说明 |
 |---|---|---|
-| Grafana | OIDC | `glseven-admins` → GrafanaAdmin，其余 Viewer；本地 admin 仍可登录 |
+| Grafana | OIDC | `glseven-admins` → GrafanaAdmin，其余 Viewer；SSO 登录名用 email（`admin@glseven.local`），避免与本地 admin 同名；本地 admin 仍可登录 |
 | Open WebUI | OIDC | 关闭本地注册；全新卷首个 OAuth 用户为管理员，存量卷需由本地 admin **提权**（Admin Panel → Users → 角色） |
-| GitLab（仅 sit） | OIDC | 自动建号；管理员权限仍由 GitLab 本地管理；改动 `devops/docker-compose.yml` 后需 sit 宿主手工部署 |
+| GitLab（仅 sit） | OIDC | 自动建号（用户名冲突时 GitLab 自动加后缀）；HTTP issuer 需 `discovery: false` + 显式端点；管理员权限仍由 GitLab 本地管理；改动 `devops/docker-compose.yml` 后需 sit 宿主手工部署 |
 | Portainer | OAuth | 见下方 UI 配置 |
 | Nexus | LDAP | 见下方 UI 配置 |
-| RabbitMQ | LDAP | LDAP 优先（`internal` 回落）；管理界面与 AMQP 均可用目录账号 |
+| RabbitMQ | LDAP | LDAP 优先（`internal` 回落）；tag 映射在 `infra/rabbitmq/advanced.config`，授权查询用 rootDN 服务账号；管理界面与 AMQP 均可用目录账号 |
 
 不接入：Nacos（仅自建账号）、XXL-Job、MoonTV、Kibana/ES（需开启 xpack security）。各应用本地账号（Grafana admin、Open WebUI admin、Keycloak bootstrap、RabbitMQ admin 等）保持原样，不随 SSO 改动。
 
