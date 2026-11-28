@@ -99,6 +99,8 @@ grep -q 'openid_connect' "$GITLAB_COMPOSE" || fail "gitlab openid_connect missin
 grep -q 'issuer: "http://keycloak.glseven.local:8080/realms/glseven"' "$GITLAB_COMPOSE" || fail "gitlab issuer"
 grep -q 'identifier: "gitlab"' "$GITLAB_COMPOSE" || fail "gitlab client id"
 grep -q "secret: \"$(realm_secret gitlab)\"" "$GITLAB_COMPOSE" || fail "gitlab secret mismatch"
+grep -q 'http://gitlab.glseven.local:8080/users/auth/openid_connect/callback' "$GITLAB_COMPOSE" || fail "gitlab redirect uri (compose)"
+grep -q 'http://gitlab.glseven.local:8080/users/auth/openid_connect/callback' "$REALM" || fail "gitlab redirect uri (realm)"
 pass "gitlab OIDC"
 
 # ---- RabbitMQ ----

@@ -12,7 +12,8 @@ echo "Smoke: waiting for healthy containers (timeout ${SMOKE_TIMEOUT}s)..."
 deadline=$((SECONDS + SMOKE_TIMEOUT))
 while :; do
   unhealthy=""
-  for c in $(docker ps --format '{{.Names}}'); do
+  # 只看 glseven 网络：共享宿主上其他 stack 的 unhealthy 容器不应影响本编排 smoke。
+  for c in $(docker ps --filter network=glseven --format '{{.Names}}'); do
     status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$c" 2>/dev/null || true)"
     [ -z "$status" ] && continue
     [ "$status" = "healthy" ] || unhealthy="$unhealthy $c:$status"
@@ -35,8 +36,8 @@ probe() {
 }
 
 echo "Smoke: host-published endpoints"
-probe "http://127.0.0.1:8000/" "portal.glseven.local"
-probe "http://127.0.0.1:8929/-/readiness" "gitlab.glseven.local"
+probe "http://127.0.0.1:8080/" "portal.glseven.local"
+probe "http://127.0.0.1:8080/-/readiness" "gitlab.glseven.local"
 
 if docker run --rm $CURL_HOST "$CURL_IMAGE" \
   -sS -o /dev/null -w '%{http_code}' -H "Host: nexus3.glseven.local" \

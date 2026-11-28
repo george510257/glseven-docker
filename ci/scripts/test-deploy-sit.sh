@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
-out="$(TARGET_SHA=abc123 CI_REPOSITORY_URL="http://gitlab-ci-token:x@gitlab:8929/g/p.git" \
+out="$(TARGET_SHA=abc123 CI_REPOSITORY_URL="http://gitlab-ci-token:x@gitlab:8080/g/p.git" \
   DRY_RUN=1 bash "$ROOT/ci/deploy-sit.sh")"
 
 for expected in \
@@ -25,5 +25,8 @@ grep -q 'deploy:sit' "$ROOT/.gitlab-ci.yml" || fail "缺少 deploy:sit 作业"
 grep -q 'deploy:sit:rollback' "$ROOT/.gitlab-ci.yml" || fail "缺少回滚作业"
 grep -q 'devops/docker-compose.yml' "$ROOT/.gitlab-ci.yml" || fail "缺少 devops changes 规则"
 grep -q 'when: never' "$ROOT/.gitlab-ci.yml" || fail "devops 变更必须 when: never"
+
+grep -Fq -- '--filter network=glseven' "$ROOT/ci/smoke-test.sh" ||
+  fail "smoke-test.sh 必须只检查 glseven 网络的容器"
 
 printf 'deploy-sit tests: OK\n'

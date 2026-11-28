@@ -50,8 +50,8 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["http://gitlab.glseven.local:8929/users/auth/openid_connect/callback"],
-      "webOrigins": ["http://gitlab.glseven.local:8929"],
+      "redirectUris": ["http://gitlab.glseven.local:8080/users/auth/openid_connect/callback"],
+      "webOrigins": ["http://gitlab.glseven.local:8080"],
       "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email", "groups"],
       "optionalClientScopes": ["address", "phone", "offline_access", "microprofile-jwt"]
     },
