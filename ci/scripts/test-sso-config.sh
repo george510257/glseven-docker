@@ -89,3 +89,11 @@ grep -q "^OAUTH_CLIENT_SECRET=$(realm_secret open-webui)$" "$WEBUI_ENV" || fail 
 grep -q '^OPENID_PROVIDER_URL=http://keycloak.glseven.local:8080/realms/glseven/.well-known/openid-configuration$' "$WEBUI_ENV" || fail "open-webui discovery url"
 grep -q '^OPENID_REDIRECT_URI=http://open-webui.glseven.local:8080/oauth/oidc/callback$' "$WEBUI_ENV" || fail "open-webui redirect uri"
 pass "open-webui OIDC"
+
+# ---- GitLab ----
+grep -q 'omniauth_providers' "$GITLAB_COMPOSE" || fail "gitlab omniauth missing"
+grep -q 'openid_connect' "$GITLAB_COMPOSE" || fail "gitlab openid_connect missing"
+grep -q 'issuer: "http://keycloak.glseven.local:8080/realms/glseven"' "$GITLAB_COMPOSE" || fail "gitlab issuer"
+grep -q 'identifier: "gitlab"' "$GITLAB_COMPOSE" || fail "gitlab client id"
+grep -q "secret: \"$(realm_secret gitlab)\"" "$GITLAB_COMPOSE" || fail "gitlab secret mismatch"
+pass "gitlab OIDC"

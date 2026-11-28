@@ -30,6 +30,30 @@ services:
         registry['enable'] = false
         gitlab_kas['enable'] = false
         gitlab_pages['enable'] = false
+        gitlab_rails['omniauth_enabled'] = true
+        gitlab_rails['omniauth_allow_single_sign_on'] = ['openid_connect']
+        gitlab_rails['omniauth_block_auto_created_users'] = false
+        gitlab_rails['omniauth_auto_link_user'] = ['openid_connect']
+        gitlab_rails['omniauth_providers'] = [
+          {
+            name: "openid_connect",
+            label: "Keycloak",
+            args: {
+              name: "openid_connect",
+              scope: ["openid", "profile", "email"],
+              response_type: "code",
+              issuer: "http://keycloak.glseven.local:8080/realms/glseven",
+              discovery: true,
+              client_auth_method: "query",
+              uid_field: "preferred_username",
+              client_options: {
+                identifier: "gitlab",
+                secret: "6c1af1f290c7b3747c0589a64759fe27",
+                redirect_uri: "http://gitlab.glseven.local:8929/users/auth/openid_connect/callback"
+              }
+            }
+          }
+        ]
     volumes:
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/gitlab/config:/etc/gitlab
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/gitlab/logs:/var/log/gitlab
