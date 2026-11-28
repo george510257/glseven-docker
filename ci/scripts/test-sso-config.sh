@@ -97,3 +97,13 @@ grep -q 'issuer: "http://keycloak.glseven.local:8080/realms/glseven"' "$GITLAB_C
 grep -q 'identifier: "gitlab"' "$GITLAB_COMPOSE" || fail "gitlab client id"
 grep -q "secret: \"$(realm_secret gitlab)\"" "$GITLAB_COMPOSE" || fail "gitlab secret mismatch"
 pass "gitlab OIDC"
+
+# ---- RabbitMQ ----
+grep -q 'rabbitmq_auth_backend_ldap' "$RABBIT_PLUGINS" || fail "rabbitmq ldap plugin not enabled"
+grep -q './rabbitmq/conf.d:/etc/rabbitmq/conf.d' "$RABBIT_COMPOSE" || fail "rabbitmq conf.d mount missing"
+[ -f "$RABBIT_LDAP" ] || fail "missing $RABBIT_LDAP"
+grep -q '^auth_backends\.1 = internal$' "$RABBIT_LDAP" || fail "rabbitmq internal fallback"
+grep -q '^auth_backends\.2 = rabbit_auth_backend_ldap$' "$RABBIT_LDAP" || fail "rabbitmq ldap backend"
+grep -q '^ldap\.servers\.1 = openldap$' "$RABBIT_LDAP" || fail "rabbitmq ldap server"
+grep -qF 'ldap.user_dn_pattern = uid=${username},ou=people,dc=glseven,dc=com' "$RABBIT_LDAP" || fail "rabbitmq user dn pattern"
+pass "rabbitmq LDAP"
