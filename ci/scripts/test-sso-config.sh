@@ -61,6 +61,7 @@ pass "LDAP structure"
 # ---- Keycloak realm / compose ----
 [ -f "$REALM" ] || fail "missing $REALM"
 grep -q '"realm"[[:space:]]*:[[:space:]]*"glseven"' "$REALM" || fail "realm name must be glseven"
+! grep -q '"parentId"' "$REALM" || fail "realm components must not contain parentId (Keycloak 26 rejects it)"
 for client in grafana open-webui gitlab portainer; do
   assert_client "$client"
 done

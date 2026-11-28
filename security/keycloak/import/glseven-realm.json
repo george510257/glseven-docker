@@ -103,7 +103,6 @@
       {
         "name": "openldap",
         "providerId": "ldap",
-        "parentId": "glseven",
         "config": {
           "enabled": ["true"],
           "priority": ["0"],
