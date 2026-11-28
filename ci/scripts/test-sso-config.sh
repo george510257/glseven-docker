@@ -80,3 +80,12 @@ grep -q '^token_url = http://keycloak.glseven.local:8080/realms/glseven/protocol
 grep -q '^api_url = http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/userinfo$' "$GRAFANA_INI" || fail "grafana api_url"
 grep -q "role_attribute_path = .*glseven-admins.*GrafanaAdmin" "$GRAFANA_INI" || fail "grafana role mapping"
 pass "grafana OIDC"
+
+# ---- Open WebUI ----
+grep -q '^ENABLE_SIGNUP=false$' "$WEBUI_ENV" || fail "open-webui ENABLE_SIGNUP must be false"
+grep -q '^ENABLE_OAUTH_SIGNUP=true$' "$WEBUI_ENV" || fail "open-webui ENABLE_OAUTH_SIGNUP must be true"
+grep -q '^OAUTH_CLIENT_ID=open-webui$' "$WEBUI_ENV" || fail "open-webui client id"
+grep -q "^OAUTH_CLIENT_SECRET=$(realm_secret open-webui)$" "$WEBUI_ENV" || fail "open-webui secret mismatch"
+grep -q '^OPENID_PROVIDER_URL=http://keycloak.glseven.local:8080/realms/glseven/.well-known/openid-configuration$' "$WEBUI_ENV" || fail "open-webui discovery url"
+grep -q '^OPENID_REDIRECT_URI=http://open-webui.glseven.local:8080/oauth/oidc/callback$' "$WEBUI_ENV" || fail "open-webui redirect uri"
+pass "open-webui OIDC"
