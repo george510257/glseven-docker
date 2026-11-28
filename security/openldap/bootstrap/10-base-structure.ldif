@@ -1,0 +1,58 @@
+# Glseven 基础目录结构：people/groups 与演示用户。
+# fresh 卷由 osixia 种子通道自动导入；存量库手动导入命令见 README「统一账号（SSO）」。
+# 口令均为开发默认：admin=admin123（统一超级管理员），demo=Demo@2026（普通用户）。
+
+dn: ou=people,dc=glseven,dc=com
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=glseven,dc=com
+objectClass: organizationalUnit
+ou: groups
+
+dn: uid=admin,ou=people,dc=glseven,dc=com
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: person
+objectClass: posixAccount
+objectClass: top
+uid: admin
+cn: Glseven Admin
+sn: Admin
+givenName: Glseven
+displayName: Glseven Admin
+mail: admin@glseven.local
+uidNumber: 10001
+gidNumber: 10000
+homeDirectory: /home/admin
+userPassword: {SSHA}U4IMduXTiDxBYhWDp7YvuOty8UgKG/8l
+
+dn: uid=demo,ou=people,dc=glseven,dc=com
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: person
+objectClass: posixAccount
+objectClass: top
+uid: demo
+cn: Demo User
+sn: User
+givenName: Demo
+displayName: Demo User
+mail: demo@glseven.local
+uidNumber: 10002
+gidNumber: 10000
+homeDirectory: /home/demo
+userPassword: {SSHA}PFBxcH6Ja8qp2fNzOZvAxB/gXx+kFzLf
+
+dn: cn=glseven-admins,ou=groups,dc=glseven,dc=com
+objectClass: groupOfNames
+cn: glseven-admins
+description: Glseven administrators
+member: uid=admin,ou=people,dc=glseven,dc=com
+
+dn: cn=glseven-users,ou=groups,dc=glseven,dc=com
+objectClass: groupOfNames
+cn: glseven-users
+description: Glseven users
+member: uid=admin,ou=people,dc=glseven,dc=com
+member: uid=demo,ou=people,dc=glseven,dc=com

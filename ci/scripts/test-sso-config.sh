@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# SSO 配置一致性测试：realm JSON ↔ 各应用配置。
+# 仅依赖 bash/grep/awk，兼容 macOS Bash 3.2（CI 与本地等价）。
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+pass() { printf 'ok: %s\n' "$*"; }
+
+REALM="$ROOT/security/keycloak/import/glseven-realm.json"
+LDIF="$ROOT/security/openldap/bootstrap/10-base-structure.ldif"
+GRAFANA_INI="$ROOT/observability/grafana/conf/config/grafana.ini"
+WEBUI_ENV="$ROOT/apps/env/open-webui.env"
+GITLAB_COMPOSE="$ROOT/devops/docker-compose.yml"
+KEYCLOAK_COMPOSE="$ROOT/security/docker-compose.yml"
+RABBIT_COMPOSE="$ROOT/infra/docker-compose.yml"
+RABBIT_PLUGINS="$ROOT/infra/rabbitmq/enabled_plugins"
+RABBIT_LDAP="$ROOT/infra/rabbitmq/conf.d/10-ldap.conf"
+README="$ROOT/README.md"
+
+# 从 realm JSON 提取指定 client 的 secret。
+# 依赖排版约定：clients 数组内每个对象的 "clientId" 与 "secret" 各占一行，且 clientId 在前。
+realm_secret() {
+  awk -v want="$1" '
+    /"clientId"[[:space:]]*:/ {
+      line=$0
+      sub(/.*"clientId"[[:space:]]*:[[:space:]]*"/, "", line)
+      sub(/".*/, "", line)
+      cid=line
+    }
+    /"secret"[[:space:]]*:/ && cid==want {
+      line=$0
+      sub(/.*"secret"[[:space:]]*:[[:space:]]*"/, "", line)
+      sub(/".*/, "", line)
+      print line
+      exit
+    }
+  ' "$REALM"
+}
+
+assert_client() {
+  client="$1"
+  grep -q "\"clientId\"[[:space:]]*:[[:space:]]*\"$client\"" "$REALM" ||
+    fail "realm missing client $client"
+  secret="$(realm_secret "$client")"
+  [ -n "$secret" ] || fail "realm client $client has no secret"
+  [ "${#secret}" -ge 16 ] || fail "realm client $client secret too short"
+  pass "realm client $client"
+}
+
+# ---- LDAP ----
+[ -f "$LDIF" ] || fail "missing $LDIF"
+for dn in "ou=people,dc=glseven,dc=com" "ou=groups,dc=glseven,dc=com" \
+          "uid=admin,ou=people,dc=glseven,dc=com" "uid=demo,ou=people,dc=glseven,dc=com" \
+          "cn=glseven-admins,ou=groups,dc=glseven,dc=com" "cn=glseven-users,ou=groups,dc=glseven,dc=com"; do
+  grep -q "^dn: $dn$" "$LDIF" || fail "LDIF missing dn: $dn"
+done
+grep -q '^member: uid=admin,ou=people,dc=glseven,dc=com$' "$LDIF" || fail "LDIF missing admin membership"
+pass "LDAP structure"

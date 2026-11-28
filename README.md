@@ -202,6 +202,27 @@ grant all privileges on `keycloak`.* to `keycloak`@`%`;
 flush privileges;
 ```
 
+### 统一账号：LDAP 目录导入（存量卷，2026-11-28）
+
+OpenLDAP 的 bootstrap LDIF 只在**空数据卷首次初始化**时自动导入；存量卷需手动执行一次。统一超级管理员为 `admin` / `admin123`（`uid=admin,ou=people,dc=glseven,dc=com`，属 `glseven-admins`），普通用户 `demo` / `Demo@2026`，均为开发默认口令，生产前必须修改。**各应用本地账号（Grafana admin、Open WebUI admin、Keycloak bootstrap、RabbitMQ admin 等）保持原样，不随 SSO 改动。**
+
+```bash
+# 迁移前备份（在测试服务器 31.100 执行）
+docker exec openldap ldapsearch -x -LLL -D "cn=admin,dc=glseven,dc=com" -w admin \
+  -b "dc=glseven,dc=com" > "backup-ldap-$(date +%F).ldif"
+
+# 导入（重复执行报 alreadyExists 属预期）
+docker cp security/openldap/bootstrap/10-base-structure.ldif openldap:/tmp/
+docker exec openldap ldapadd -x -D "cn=admin,dc=glseven,dc=com" -w admin \
+  -f /tmp/10-base-structure.ldif
+
+# 验证
+docker exec openldap ldapsearch -x -LLL -D "cn=admin,dc=glseven,dc=com" -w admin \
+  -b "ou=people,dc=glseven,dc=com" uid cn mail
+```
+
+> 目录 rootDN `cn=admin`（密码 `admin`）是基础设施 bind 凭据，与 SSO 的 `uid=admin/admin123` 是两个不同 DN；phpLDAPadmin 登录仍使用 rootDN 凭据。
+
 ### 存量数据卷升级注意（2026-09 全量镜像升级）
 
 升级在首次 `bash startup.sh` 拉起时自动完成（MySQL 9.7 数据字典、Grafana 13 unified storage、Open WebUI DB 迁移、Elasticsearch 9.5 等均为自动且**不可逆**，拉起前请确认已有备份）：
