@@ -199,7 +199,7 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
    - Client secret：见 `security/keycloak/import/glseven-realm.json` 的 `portainer` 条目
    - Scopes：`openid profile email`
    - User identifier：`email`（推荐，避免与本地 admin 同名；如坚持用户名则填 `preferred_username`）
-3. 保存 → 注销 → 用「Login with OAuth」验证。本地 admin 保留。
+3. 保存 → 注销 → 用「Login with OAuth」验证。本地 admin 保留；OAuth 首次登录自动创建普通用户，需要管理员权限时用本地 admin 在 Users 页面把该用户改为 Administrator。
 
 #### Nexus LDAP 配置（UI 一次）
 
@@ -210,8 +210,8 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
    - Authentication `Simple`，Bind DN `cn=admin,dc=glseven,dc=com`，密码见 `security/env/openldap.env`
    - User relative DN `ou=people`，勾选 User subtree
    - Object class `inetOrgPerson`，User ID attribute `uid`，Real name `cn`，Email `mail`
-   - Group type `Static`，Group base DN `ou=groups`，Group object class `groupOfNames`，Group ID `cn`，Group member `member`
-3. Save → Test connection → Test user login（`demo`）。本地 admin 保留。
+   - Group type `Static`，Group base DN `ou=groups`，Group object class `groupOfNames`，Group ID `cn`，Group member `member`，Group member format `${dn}`
+3. Save → Test connection → Test user login（`demo`）。本地 admin 保留；需在 Security → Realms 启用 `LdapRealm`。目录用户默认无管理员角色，如需请在 Users/Roles 中授予。
 4. 若本地 `admin` 与目录 `admin` 登录冲突，在 Security → Realms 调整 LDAP/Local 顺序；日常验收优先用 `demo`。
 
 #### 凭据轮换清单
