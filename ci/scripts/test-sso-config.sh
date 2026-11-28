@@ -108,6 +108,8 @@ grep -q 'openid_connect' "$GITLAB_COMPOSE" || fail "gitlab openid_connect missin
 grep -q 'issuer: "http://keycloak.glseven.local:8080/realms/glseven"' "$GITLAB_COMPOSE" || fail "gitlab issuer"
 grep -q 'identifier: "gitlab"' "$GITLAB_COMPOSE" || fail "gitlab client id"
 grep -q 'scheme: "http"' "$GITLAB_COMPOSE" || fail "gitlab client scheme must be http"
+grep -q 'discovery: false' "$GITLAB_COMPOSE" || fail "gitlab discovery must be false (SWD forces https)"
+grep -q 'jwks_uri: "http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/certs"' "$GITLAB_COMPOSE" || fail "gitlab jwks_uri"
 grep -q "secret: \"$(realm_secret gitlab)\"" "$GITLAB_COMPOSE" || fail "gitlab secret mismatch"
 grep -q 'http://gitlab.glseven.local:8080/users/auth/openid_connect/callback' "$GITLAB_COMPOSE" || fail "gitlab redirect uri (compose)"
 grep -q 'http://gitlab.glseven.local:8080/users/auth/openid_connect/callback' "$REALM" || fail "gitlab redirect uri (realm)"
