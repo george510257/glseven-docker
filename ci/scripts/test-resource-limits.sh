@@ -17,7 +17,9 @@ if command -v docker >/dev/null 2>&1; then
   printf '%s\n' "$rendered" | grep -Fq 'Xms1g -Xmx1g' || fail "渲染后 ES 堆上限缺失"
   printf '%s\n' "$rendered" | grep -Fq 'LS_HEAP_SIZE' || fail "渲染后 LS_HEAP_SIZE 缺失"
   infra_rendered="$(docker compose --env-file "$ROOT/.env.local.example" -f "$ROOT/infra/docker-compose.yml" config 2>/dev/null || true)"
-  printf '%s\n' "$infra_rendered" | grep -Fq 'maxmemory 256mb' || fail "渲染后 Redis maxmemory 缺失"
+  # compose config 会把 command 规范化为参数列表（--maxmemory 与 256mb 分处两行），按 token 断言。
+  printf '%s\n' "$infra_rendered" | grep -Fq -- '--maxmemory' || fail "渲染后 Redis maxmemory 缺失"
+  printf '%s\n' "$infra_rendered" | grep -Fq '256mb' || fail "渲染后 Redis maxmemory 值缺失"
   printf '%s\n' "$infra_rendered" | grep -Fq 'allkeys-lru' || fail "渲染后 Redis 淘汰策略缺失"
 fi
 
