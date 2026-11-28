@@ -128,3 +128,15 @@ curl -sS -X POST http://athena.glseven.local:8080/oauth2/token \
 ## 内存前置
 
 4 个后端（`-Xmx512m`）+ 前端预计 2–2.5 GiB；叠加 GitLab/Runner 后需先调低 fnOS ES 堆（约 11 → 6 GiB）或加内存，再部署。
+
+## 2026-11-29 实测更新（sit 生产化部署）
+
+- **单域名单入口**：仅 `athena-web`（nginx）一个前端镜像，外部门户 vhost `athena.glseven.local:3000`（portal 的 3000 共享端口）。主应用 + 3 个 qiankun 子应用；**登录页由 sub-auth 子应用在 `/sub-auth/login` 提供**（无独立 portal 容器/站点）。
+- **统一端口契约**：4 个后端镜像 `ENV SERVER_PORT=8080`；前端 nginx `listen 3000`。镜像 tag 形如 `2026-11-28`。
+- **路由 100% 动态**：网关 `application.yml` 无静态路由；Nacos dataId `athena-gateway-routes.json`、group `athena-gateway`，JSON 数组；**多 pattern 的 Path 谓词必须用 `_genkey_0/_genkey_1/...` 多键**（逗号串会被当成单个 pattern）。
+- **issuer**：`AUTH_ISSUER` 与 `AUTH_ISSUER_URI` 必须相等且等于元数据 URL（框架用 `fromOidcIssuerLocation` 校验）；实测取对外地址 `http://athena.glseven.local:3000`，四后端 `extra_hosts` 指向 portal（172.18.6.1），vhost 增 `location /.well-known/` 直连 `athena-auth:8080`。
+- **Nacos 客户端账号**：`athena-app` 需 `role`（POST /v3/auth/role，先于权限）+ `permission public:*:* rw`（POST /v3/auth/permission）；只建用户会 403。
+- **推送 Nexus**：若宿主 dockerd 未把 `192.168.31.100:5000` 列入 insecure-registries，用 `localhost:5000` 登录并推送（同仓库），镜像保留约定命名供 compose 使用。
+- **Kafka 登录审计**：auth 需自带 `KafkaTemplate<String,String>` Bean（框架契约）；system 需 **`spring-boot-starter-kafka`**（Boot 4 自动配置按技术拆包，仅裸 spring-kafka 时 @KafkaListener 不生效）；topic `athena-log` 自动创建。
+- **动态数据源**：system/codegen 启用 `athena.data.dynamic-datasource` 时，`dynamic_datasource` 注册表必须在首启前存在（Provider 在 Flyway 之前查询）；由部署脚本建库段幂等预建。
+- **本地文件存储**：镜像需预建可写的 `/app/data`（uid 10001）并挂卷，否则 `Failed to create base directory: /app/data/system-file`。
