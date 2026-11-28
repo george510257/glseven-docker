@@ -71,6 +71,8 @@ grep -q 'partial import' "$ROOT/security/keycloak/README.md" || fail "keycloak R
 pass "keycloak realm"
 
 # ---- Grafana ----
+grep -q '^\[server\]$' "$GRAFANA_INI" || fail "grafana [server] section missing"
+grep -q '^root_url = http://grafana.glseven.local:3000/$' "$GRAFANA_INI" || fail "grafana root_url missing"
 grep -q '^\[auth.generic_oauth\]$' "$GRAFANA_INI" || fail "grafana generic_oauth section missing"
 grep -q '^enabled = true$' "$GRAFANA_INI" || fail "grafana generic_oauth not enabled"
 grep -q '^client_id = grafana$' "$GRAFANA_INI" || fail "grafana client_id must be grafana"
@@ -88,6 +90,7 @@ grep -q '^OAUTH_CLIENT_ID=open-webui$' "$WEBUI_ENV" || fail "open-webui client i
 grep -q "^OAUTH_CLIENT_SECRET=$(realm_secret open-webui)$" "$WEBUI_ENV" || fail "open-webui secret mismatch"
 grep -q '^OPENID_PROVIDER_URL=http://keycloak.glseven.local:8080/realms/glseven/.well-known/openid-configuration$' "$WEBUI_ENV" || fail "open-webui discovery url"
 grep -q '^OPENID_REDIRECT_URI=http://open-webui.glseven.local:8080/oauth/oidc/callback$' "$WEBUI_ENV" || fail "open-webui redirect uri"
+grep -q '^WEBUI_URL=http://open-webui.glseven.local:8080$' "$WEBUI_ENV" || fail "open-webui WEBUI_URL missing"
 pass "open-webui OIDC"
 
 # ---- GitLab ----
@@ -102,10 +105,12 @@ pass "gitlab OIDC"
 grep -q 'rabbitmq_auth_backend_ldap' "$RABBIT_PLUGINS" || fail "rabbitmq ldap plugin not enabled"
 grep -q './rabbitmq/conf.d:/etc/rabbitmq/conf.d' "$RABBIT_COMPOSE" || fail "rabbitmq conf.d mount missing"
 [ -f "$RABBIT_LDAP" ] || fail "missing $RABBIT_LDAP"
-grep -q '^auth_backends\.1 = internal$' "$RABBIT_LDAP" || fail "rabbitmq internal fallback"
-grep -q '^auth_backends\.2 = rabbit_auth_backend_ldap$' "$RABBIT_LDAP" || fail "rabbitmq ldap backend"
-grep -q '^ldap\.servers\.1 = openldap$' "$RABBIT_LDAP" || fail "rabbitmq ldap server"
-grep -qF 'ldap.user_dn_pattern = uid=${username},ou=people,dc=glseven,dc=com' "$RABBIT_LDAP" || fail "rabbitmq user dn pattern"
+grep -q '^auth_backends\.1 = ldap$' "$RABBIT_LDAP" || fail "rabbitmq ldap must be first"
+grep -q '^auth_backends\.2 = internal$' "$RABBIT_LDAP" || fail "rabbitmq internal fallback"
+grep -q '^auth_ldap\.servers\.1 = openldap$' "$RABBIT_LDAP" || fail "rabbitmq ldap server"
+grep -qF 'auth_ldap.user_dn_pattern = uid=${username},ou=people,dc=glseven,dc=com' "$RABBIT_LDAP" || fail "rabbitmq user dn pattern"
+grep -qF 'auth_ldap.tag_queries.management = {in_group, "cn=glseven-users,ou=groups,dc=glseven,dc=com"}' "$RABBIT_LDAP" || fail "rabbitmq management tag"
+grep -qF 'auth_ldap.tag_queries.administrator = {in_group, "cn=glseven-admins,ou=groups,dc=glseven,dc=com"}' "$RABBIT_LDAP" || fail "rabbitmq administrator tag"
 pass "rabbitmq LDAP"
 
 # ---- README / runbook ----
@@ -114,6 +119,7 @@ grep -q '31.100' "$README" || fail "README missing wildcard DNS note"
 grep -q '^#### Portainer OAuth 配置' "$README" || fail "README missing Portainer OAuth runbook"
 grep -q '^#### Nexus LDAP 配置' "$README" || fail "README missing Nexus LDAP runbook"
 grep -q '提权' "$README" || fail "README missing open-webui admin promotion note"
+grep -q '同名' "$README" || fail "README missing admin name-collision note"
 pass "README runbook"
 
 printf 'sso config tests: OK\n'

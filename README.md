@@ -169,7 +169,9 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 
 不接入：Nacos（仅自建账号）、XXL-Job、MoonTV、Kibana/ES（需开启 xpack security）。各应用本地账号（Grafana admin、Open WebUI admin、Keycloak bootstrap、RabbitMQ admin 等）保持原样，不随 SSO 改动。
 
-**登录与兜底**：访问各服务域名 → 跳转 `keycloak.glseven.local:8080` → `admin` / `admin123`；Keycloak 不可用时仍可用各应用本地 admin 登录。
+**登录与兜底**：访问各服务域名 → 跳转 `keycloak.glseven.local:8080` → `admin` / `admin123`；Keycloak 不可用时仍可用各应用本地 admin 登录（全新 Open WebUI 卷例外：无本地 admin 且已关闭注册，只能等 Keycloak 恢复）。
+
+**同名账号说明**：目录超级管理员用户名 `admin` 与各应用本地 `admin` 同名，各应用匹配方式不同。优先用 `demo` 验收普通用户路径；Grafana 的 `glseven-admins → GrafanaAdmin` 验证若被本地 admin 遮蔽，可在 Grafana 用户列表确认 OAuth 用户，或临时把 `demo` 加入 `glseven-admins` 验证。RabbitMQ 采用 LDAP 优先，本地 `admin/admin` 会被目录 `admin/admin123` 遮蔽（本地其他用户仍可回落 internal）；Nexus 若本地 admin 优先，可在 Security → Realms 把 LDAP 调到 Local 之上。本地账号本身未改动。
 
 #### Portainer OAuth 配置（UI 一次）
 
@@ -181,7 +183,7 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
    - Client ID：`portainer`
    - Client secret：见 `security/keycloak/import/glseven-realm.json` 的 `portainer` 条目
    - Scopes：`openid profile email`
-   - User identifier：`preferred_username`
+   - User identifier：`email`（推荐，避免与本地 admin 同名；如坚持用户名则填 `preferred_username`）
 3. 保存 → 注销 → 用「Login with OAuth」验证。本地 admin 保留。
 
 #### Nexus LDAP 配置（UI 一次）
@@ -195,6 +197,7 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
    - Object class `inetOrgPerson`，User ID attribute `uid`，Real name `cn`，Email `mail`
    - Group type `Static`，Group base DN `ou=groups`，Group object class `groupOfNames`，Group ID `cn`，Group member `member`
 3. Save → Test connection → Test user login（`demo`）。本地 admin 保留。
+4. 若本地 `admin` 与目录 `admin` 登录冲突，在 Security → Realms 调整 LDAP/Local 顺序；日常验收优先用 `demo`。
 
 #### 凭据轮换清单
 

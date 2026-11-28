@@ -209,12 +209,12 @@ realm 内容：
 
 | 服务 | 方式 | 配置位置 | 备注 |
 |---|---|---|---|
-| Grafana | OIDC (`auth.generic_oauth`) | `observability/grafana/conf/config/grafana.ini` | `auth_url` 用公网域名，`token_url/api_url` 同域名（靠容器别名解析）；`role_attribute_path` 按 `glseven-admins` 映射 `GrafanaAdmin`，其余 `Viewer`；保留本地 admin 兜底 |
-| Open WebUI | OIDC | `apps/env/open-webui.env` | `ENABLE_SIGNUP=false`（关闭本地注册）、`ENABLE_OAUTH_SIGNUP=true`；`OPENID_PROVIDER_URL` 指 realm discovery；`OPENID_REDIRECT_URI` 显式指定；全新卷首个 OAuth 用户（admin）即管理员，存量卷保留本地 admin 兜底并由其手工提权 |
+| Grafana | OIDC (`auth.generic_oauth`) | `observability/grafana/conf/config/grafana.ini` | `[server] root_url` 必须显式指向 `http://grafana.glseven.local:3000/`（否则 OAuth 回调退化为 localhost）；`auth_url` 用公网域名，`token_url/api_url` 同域名（靠容器别名解析）；`role_attribute_path` 按 `glseven-admins` 映射 `GrafanaAdmin`，其余 `Viewer`；保留本地 admin 兜底 |
+| Open WebUI | OIDC | `apps/env/open-webui.env` | `ENABLE_SIGNUP=false`（关闭本地注册）、`ENABLE_OAUTH_SIGNUP=true`；`WEBUI_URL` 与 `OPENID_PROVIDER_URL`、`OPENID_REDIRECT_URI` 均显式指定；全新卷首个 OAuth 用户（admin）即管理员，存量卷保留本地 admin 兜底并由其手工提权 |
 | GitLab（sit） | OIDC (`openid_connect`) | `devops/docker-compose.yml` 的 `GITLAB_OMNIBUS_CONFIG` | `issuer` 指 realm；`uid_field=preferred_username`；自动建号不阻塞 |
 | Portainer | OAuth/OIDC | Portainer UI 配一次（README 步骤） | 回调为站点根；首次仍用本地 admin 登录后配置 |
 | Nexus | LDAP | Nexus UI 配一次（README 步骤） | 用户树 `ou=people`，组 `ou=groups`（`groupOfNames`/`member`） |
-| RabbitMQ | LDAP | `infra/rabbitmq/conf.d/10-ldap.conf` + `enabled_plugins` 增加 `rabbitmq_auth_backend_ldap` | `auth_backends` 保留 `internal` 兜底，避免 LDAP 故障锁死 admin |
+| RabbitMQ | LDAP | `infra/rabbitmq/conf.d/10-ldap.conf` + `enabled_plugins` 增加 `rabbitmq_auth_backend_ldap` | `auth_backends` 以 `ldap` 优先（统一 admin 生效），`internal` 作为未知用户名回落；`tag_queries` 映射 management/administrator，管理界面才可登录；同名本地 `admin` 被遮蔽，README 说明 |
 
 不接入（一期明确不动，README 标注原因）：
 
