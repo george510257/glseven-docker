@@ -87,6 +87,7 @@ grep -q "^client_secret = $(realm_secret grafana)$" "$GRAFANA_INI" || fail "graf
 grep -q '^auth_url = http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/auth$' "$GRAFANA_INI" || fail "grafana auth_url"
 grep -q '^token_url = http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/token$' "$GRAFANA_INI" || fail "grafana token_url"
 grep -q '^api_url = http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/userinfo$' "$GRAFANA_INI" || fail "grafana api_url"
+grep -q '^login_attribute_path = email$' "$GRAFANA_INI" || fail "grafana login_attribute_path must be email (avoid local admin collision)"
 grep -q "role_attribute_path = .*glseven-admins.*GrafanaAdmin" "$GRAFANA_INI" || fail "grafana role mapping"
 pass "grafana OIDC"
 
