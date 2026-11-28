@@ -120,6 +120,8 @@ grep -q '^auth_backends\.1 = ldap$' "$RABBIT_LDAP" || fail "rabbitmq ldap must b
 grep -q '^auth_backends\.2 = internal$' "$RABBIT_LDAP" || fail "rabbitmq internal fallback"
 grep -q '^auth_ldap\.servers\.1 = openldap$' "$RABBIT_LDAP" || fail "rabbitmq ldap server"
 grep -qF 'auth_ldap.user_dn_pattern = uid=${username},ou=people,dc=glseven,dc=com' "$RABBIT_LDAP" || fail "rabbitmq user dn pattern"
+grep -q '^auth_ldap\.other_bind\.user_dn = cn=admin,dc=glseven,dc=com$' "$RABBIT_LDAP" || fail "rabbitmq other_bind user"
+grep -q '^auth_ldap\.other_bind\.password = .\+$' "$RABBIT_LDAP" || fail "rabbitmq other_bind password"
 [ -f "$RABBIT_ADVANCED" ] || fail "missing $RABBIT_ADVANCED"
 grep -q 'tag_queries' "$RABBIT_ADVANCED" || fail "rabbitmq tag_queries missing"
 grep -q 'cn=glseven-admins,ou=groups,dc=glseven,dc=com' "$RABBIT_ADVANCED" || fail "rabbitmq administrator tag group"
