@@ -62,6 +62,12 @@ pass "LDAP structure"
 [ -f "$REALM" ] || fail "missing $REALM"
 grep -q '"realm"[[:space:]]*:[[:space:]]*"glseven"' "$REALM" || fail "realm name must be glseven"
 ! grep -q '"parentId"' "$REALM" || fail "realm components must not contain parentId (Keycloak 26 rejects it)"
+grep -q '"name": "profile"' "$REALM" || fail "realm missing profile client scope"
+grep -q '"name": "email"' "$REALM" || fail "realm missing email client scope"
+! grep -q '"web-origins"' "$REALM" || fail "realm references undefined web-origins scope"
+! grep -q '"microprofile-jwt"' "$REALM" || fail "realm references undefined microprofile-jwt scope"
+[ "$(grep -c '"defaultClientScopes": \["profile", "email", "groups"\]' "$REALM")" -eq 4 ] ||
+  fail "each client must default to profile/email/groups scopes"
 for client in grafana open-webui gitlab portainer; do
   assert_client "$client"
 done
