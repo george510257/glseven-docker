@@ -57,3 +57,15 @@ for dn in "ou=people,dc=glseven,dc=com" "ou=groups,dc=glseven,dc=com" \
 done
 grep -q '^member: uid=admin,ou=people,dc=glseven,dc=com$' "$LDIF" || fail "LDIF missing admin membership"
 pass "LDAP structure"
+
+# ---- Keycloak realm / compose ----
+[ -f "$REALM" ] || fail "missing $REALM"
+grep -q '"realm"[[:space:]]*:[[:space:]]*"glseven"' "$REALM" || fail "realm name must be glseven"
+for client in grafana open-webui gitlab portainer; do
+  assert_client "$client"
+done
+grep -q -- '--import-realm' "$KEYCLOAK_COMPOSE" || fail "keycloak must import realm"
+grep -q 'keycloak.glseven.local' "$KEYCLOAK_COMPOSE" || fail "keycloak network alias missing"
+grep -q '/opt/keycloak/data/import' "$KEYCLOAK_COMPOSE" || fail "realm import mount missing"
+grep -q 'partial import' "$ROOT/security/keycloak/README.md" || fail "keycloak README missing partial import note"
+pass "keycloak realm"

@@ -81,13 +81,17 @@ services:
     container_name: keycloak
     hostname: keycloak
     restart: always
-    command: start-dev
+    command: ["start-dev", "--import-realm"]
     env_file:
       - ../common/env/common.env
       - env/keycloak.env
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import:ro
     networks:
       glseven:
         ipv4_address: 172.18.3.3
+        aliases:
+          - keycloak.glseven.local
     # 宿主访问统一经 nginx（portal）代理：每容器一配置文件，stream 见 portal/conf/stream-conf.d/，子域名见 portal/conf/conf.d/。
     healthcheck:
       # 镜像内无 curl/wget，用 bash /dev/tcp 对 9000 管理端口发 HTTP 请求探测 /health/ready
