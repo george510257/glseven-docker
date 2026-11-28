@@ -58,6 +58,7 @@ services:
               client_auth_method: "query",
               uid_field: "preferred_username",
               client_options: {
+                scheme: "http",
                 identifier: "gitlab",
                 secret: "6c1af1f290c7b3747c0589a64759fe27",
                 redirect_uri: "http://gitlab.glseven.local:8080/users/auth/openid_connect/callback"
