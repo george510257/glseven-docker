@@ -241,7 +241,8 @@ realm JSON 修改后不会自动覆盖已存在 realm；重新导入步骤见 `s
 
 - 仓库：`docker-hub`（Docker Hub proxy，connector 5001）、`npm-proxy`、`pypi-proxy`（均经 Nexus 8081）。
 - 创建（幂等）：`NEXUS_PASSWORD=<Nexus admin 口令> bash common/setup-nexus-mirrors.sh`（同时启用 `DockerToken` realm，Docker 匿名拉取所需）。
-- Docker 客户端（Linux）：在 `/etc/docker/daemon.json` 加 `"registry-mirrors": ["http://localhost:5001"]` 后重启 Docker；macOS Docker Desktop 在 Settings → Docker Engine 加同样配置。5001 不受 AirPlay 影响。
+- Docker 客户端（Linux）：在 `/etc/docker/daemon.json` 的 `registry-mirrors` 首位加 `http://localhost:5001`，原有镜像源保留作兜底，重启 Docker 生效（`live-restore: true` 时容器不中断）；macOS Docker Desktop 在 Settings → Docker Engine 加同样配置。5001 不受 AirPlay 影响。
+- 安装脚本不改宿主 `/etc/docker/daemon.json`（涉及 root 与 Docker 重启），换宿主时手工按上条配置；用 `docker info --format '{{json .RegistryConfig.Mirrors}}'` 和一次新镜像拉取验证。
 - npm：`npm config set registry http://nexus3.glseven.local:8081/repository/npm-proxy/`。
 - pip：`pip config set global.index-url http://nexus3.glseven.local:8081/repository/pypi-proxy/simple`，并 `pip config set global.trusted-host nexus3.glseven.local`（HTTP）。
 - 代理为匿名只读；首次拉取由 Nexus 回源并缓存。
