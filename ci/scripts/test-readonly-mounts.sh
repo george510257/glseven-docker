@@ -20,5 +20,6 @@ check_mount platform/docker-compose.yml './xxl-job-admin/application.properties:
 
 check_mount observability/docker-compose.yml './prometheus/conf/rules:/etc/prometheus/rules:ro'
 check_mount observability/docker-compose.yml './blackbox/conf/blackbox.yml:/etc/blackbox_exporter/config.yml:ro'
+check_mount observability/docker-compose.yml './mysqld-exporter/conf/my.cnf:/etc/mysqld-exporter/my.cnf:ro'
 
 printf 'readonly mount tests: OK\n'

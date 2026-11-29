@@ -27,10 +27,14 @@ for svc in node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporte
   grep -q " $svc" "$ROOT/common/check-consistency.sh" || fail "INTERNAL_ONLY 缺少 $svc"
   grep -q " $svc" "$ROOT/common/compose-list.sh" || fail "Apple Silicon 白名单缺少 $svc"
 done
+MYSQL_CNF="$ROOT/observability/mysqld-exporter/conf/my.cnf"
+[ -s "$MYSQL_CNF" ] || fail "缺少 mysqld-exporter my.cnf"
+grep -q '^user=exporter$' "$MYSQL_CNF" || fail "my.cnf 缺少 exporter 用户"
+grep -q './mysqld-exporter/conf/my.cnf:/etc/mysqld-exporter/my.cnf:ro' "$OBS" || fail "mysqld-exporter my.cnf 未挂载"
 pass "exporters present"
 
 PROM="$ROOT/observability/prometheus/conf/prometheus.yml"
-for job in node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporter blackbox-http blackbox-tcp filebeat; do
+for job in node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporter blackbox-http blackbox-tcp; do
   grep -q "job_name: \"${job}\"" "$PROM" || fail "Prometheus 缺少 job $job"
 done
 grep -q 'rule_files:' "$PROM" || fail "Prometheus 缺少 rule_files"

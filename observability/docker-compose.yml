@@ -110,8 +110,9 @@ services:
     image: prom/mysqld-exporter:v0.17.2
     container_name: mysqld-exporter
     hostname: mysqld-exporter
-    environment:
-      DATA_SOURCE_NAME: "exporter:exporter@(mysql:3306)/"
+    command: ["--config.my-cnf=/etc/mysqld-exporter/my.cnf"]
+    volumes:
+      - ./mysqld-exporter/conf/my.cnf:/etc/mysqld-exporter/my.cnf:ro
     networks:
       glseven:
         ipv4_address: 172.18.2.7

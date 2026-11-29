@@ -61,10 +61,6 @@ scrape_configs:
     static_configs:
       - targets: [ "mongodb-exporter:9216" ]
 
-  - job_name: "filebeat"
-    static_configs:
-      - targets: [ "filebeat:5066" ]
-
   - job_name: "blackbox-http"
     metrics_path: /probe
     params:
