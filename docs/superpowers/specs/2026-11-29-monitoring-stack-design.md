@@ -44,7 +44,8 @@
 
 blackbox 目标（仅常驻服务；sit 专属的 GitLab 与 arm64 跳过的 elk 不纳入，避免误报）：
 
-- HTTP：portal/nginx、grafana、prometheus、keycloak、open-webui、rabbitmq、nexus3、portainer、nacos、apisix、php-ldap-admin、xxl-job-admin、adminer、mongo-express、moontv、ollama、iptv。
+- HTTP：portal/nginx、grafana、prometheus、keycloak、open-webui、rabbitmq、nexus3、portainer、nacos、php-ldap-admin、xxl-job-admin、adminer、moontv、ollama、iptv。
+- 不纳入 HTTP 探针：mongo-express（需 Basic Auth）、apisix 数据面（无路由时 404 属预期）；如需监控，另配带认证/密钥的模块。
 - TCP：mysql、redis、mongo、kafka、openldap、etcd。
 
 规则文件 `prometheus/conf/rules/glseven.yml`（以 `rule_files` 挂载）：
