@@ -84,7 +84,7 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 | Keycloak | http://keycloak.glseven.local:8080 | Admin Console / 认证端点 |
 | Nacos | http://nacos.glseven.local:8080 | 控制台（API/gRPC 走下方协议端口） |
 | XXL-JOB | http://xxl-job-admin.glseven.local:8080/xxl-job-admin/ | 控制台（context-path 保留前缀） |
-| Nexus | http://nexus3.glseven.local:8081 | Web UI（Docker Registry 走 localhost:5000） |
+| Nexus | http://nexus3.glseven.local:8081 | Web UI（Docker Hosted 5000，Docker Hub 代理 5001） |
 | GitLab | http://gitlab.glseven.local:8080 | 代码仓库与 CI/CD（仅 sit 档案启动） |
 | Portainer | http://portainer.glseven.local:9000 | 容器管理 |
 | APISIX | http://apisix.glseven.local:9180/ui | Dashboard / Admin API（X-API-KEY 见 profile 的 `APISIX_ADMIN_KEY`）；数据面 :9080 |
@@ -98,7 +98,7 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 | iPTV | http://iptv.glseven.local:1905/admin | IPTV 直播源管理后台（M3U /interface.m3u） |
 
 全部端点统一为「域名 + 容器原生端口」。纯 TCP 协议端口由 nginx stream 透明转发（**端口号 = 原生默认**，也可用域名形式如 `mysql.glseven.local:3306`）：
-mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、etcd 2379、ldap 389/636、nacos 8848/9848、ollama 11434、beats 5044、registry 5000。
+mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、etcd 2379、ldap 389/636、nacos 8848/9848、ollama 11434、beats 5044、registry 5000/5001（5000 Docker Hosted，5001 Docker Hub 代理）。
 
 仅容器网络内（未代理）：keycloak 管理端口 9000、apisix prometheus 指标 9091、etcd peer 2380、filebeat 指标 5066、exporter 端口 9100 / 8080 / 9104 / 9121 / 9216 / 9115（node / cAdvisor / MySQL / Redis / Mongo / blackbox）；filebeat 与 exporter 均仅容器网络内，无用户界面，三类同步点检查中整体豁免。kafka PLAINTEXT 9092 虽经 stream 透传宿主，但 advertised 裸名 `kafka:9092` 宿主不可解析，协议层对宿主不可用，Kafka 客户端一律走 29092（见下方「Kafka 双 listener」）。
 
@@ -236,6 +236,15 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 | Keycloak bootstrap admin | `security/env/keycloak.env`（仅首次初始化生效） |
 
 realm JSON 修改后不会自动覆盖已存在 realm；重新导入步骤见 `security/keycloak/README.md`。
+
+### Nexus 统一镜像源（四期）
+
+- 仓库：`docker-hub`（Docker Hub proxy，connector 5001）、`npm-proxy`、`pypi-proxy`（均经 Nexus 8081）。
+- 创建（幂等）：`NEXUS_PASSWORD=<Nexus admin 口令> bash common/setup-nexus-mirrors.sh`。
+- Docker 客户端（Linux）：在 `/etc/docker/daemon.json` 加 `"registry-mirrors": ["http://localhost:5001"]` 后重启 Docker；macOS Docker Desktop 在 Settings → Docker Engine 加同样配置。5001 不受 AirPlay 影响。
+- npm：`npm config set registry http://nexus3.glseven.local:8081/repository/npm-proxy/`。
+- pip：`pip config set global.index-url http://nexus3.glseven.local:8081/repository/pypi-proxy/simple`，并 `pip config set global.trusted-host nexus3.glseven.local`（HTTP）。
+- 代理为匿名只读；首次拉取由 Nexus 回源并缓存。
 
 ## 存量环境迁移（10 域 → 6 域，2026-09-08 重设计；devops 为 2026-11 新增的第 7 域）
 

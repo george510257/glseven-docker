@@ -58,6 +58,7 @@ services:
       - "${PORT_BIND_IP:-127.0.0.1}:11434:11434"  # stream → ollama
       - "${PORT_BIND_IP:-127.0.0.1}:5044:5044"    # stream → elk Beats
       - "${PORT_BIND_IP:-127.0.0.1}:5000:5000"    # stream → nexus3 Docker Registry（AirPlay 见 README）
+      - "${PORT_BIND_IP:-127.0.0.1}:5001:5001"    # stream → nexus3 Docker Hub proxy（registry mirror）
       - "${PORT_BIND_IP:-127.0.0.1}:2222:2222"    # stream → gitlab SSH（容器 22，宿主避开 fnOS sshd，用常用替代 2222）
       - "${PORT_BIND_IP:-127.0.0.1}:1905:1905"    # http → iptv 直播源管理
     healthcheck:
