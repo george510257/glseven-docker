@@ -19,7 +19,7 @@
 
 | 入口 | 地址 |
 |---|---|
-| 导航门户 | `portal.glseven.local:8000` |
+| 导航门户 | `portal.glseven.local:8080` |
 | Adminer | `adminer.glseven.local:8080` |
 | mongo-express | `mongo-express.glseven.local:8081` |
 | RabbitMQ 管理 | `rabbitmq.glseven.local:15672` |
@@ -28,7 +28,7 @@
 | Nacos | `nacos.glseven.local:8080` |
 | XXL-JOB | `xxl-job-admin.glseven.local:8080/xxl-job-admin/` |
 | Nexus | `nexus3.glseven.local:8081` |
-| GitLab | `gitlab.glseven.local:8929`（仅 sit） |
+| GitLab | `gitlab.glseven.local:8080`（仅 sit） |
 | Portainer | `portainer.glseven.local:9000` |
 | APISIX | `apisix.glseven.local:9180/ui` |
 | Prometheus | `prometheus.glseven.local:9090` |

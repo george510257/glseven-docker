@@ -78,14 +78,21 @@ sudo systemctl restart docker
 docker pull 192.168.31.100:5000/docker-hosted/<测试镜像>   # 验证（需先建仓库并推过一个镜像）
 ```
 
-### 1.5 Nexus 仓库
+### 1.5 Nexus 仓库与镜像源
 
 登录 `http://nexus3.glseven.local:8081`：
 
 - 确认 Maven 仓库（releases / snapshots / central 代理 / 聚合组）已存在；缺失则补建。
-- 新建 `npm-hosted`、`npm-proxy`（https://registry.npmjs.org）、`npm-group`（hosted + proxy）。
-- 新建 `docker-hosted`，HTTP 连接器端口 `5000`（portal 已预留 5000 → nexus3:5000）。
-- 记录管理员凭据，供 Phase 2 的 CI 变量 `NEXUS_USER` / `NEXUS_PASS` 使用。
+- 确认 `docker-hosted` 已存在，HTTP 连接器端口 `5000`（用于推送项目镜像；portal 已预留 5000 → nexus3:5000）。
+- 代理仓库用脚本幂等创建：`docker-hub`（Docker Hub 代理，连接器 5001）、`npm-proxy`、`pypi-proxy`，同时启用 `DockerToken` realm 以支持 Docker 匿名拉取：
+
+  ```bash
+  cd /vol1/1000/glseven-docker
+  NEXUS_PASSWORD=<Nexus admin 口令> bash common/setup-nexus-mirrors.sh
+  ```
+
+- 验证：`npm-proxy/-/ping` 返回 200、`pypi-proxy/simple/` 返回 200、`http://localhost:5001/v2/` 完成匿名 token 流程；客户端配置见 README「Nexus 统一镜像源（四期）」。
+- 记录管理员凭据，供 CI 变量 `NEXUS_USER` / `NEXUS_PASS` 使用。
 
 ### 1.6 仓库迁移与 GitHub 镜像
 
