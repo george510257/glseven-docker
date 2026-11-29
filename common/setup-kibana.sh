@@ -17,13 +17,22 @@ done
 curl -fsS "$KIBANA_URL/api/status" >/dev/null 2>&1 || fail "Kibana 未就绪: $KIBANA_URL"
 
 views="$(curl -fsS -H 'kbn-xsrf: true' "$KIBANA_URL/api/data_views")"
-if printf '%s' "$views" | grep -Fq "$DATA_VIEW_TITLE"; then
-  printf 'data view exists: %s\n' "$DATA_VIEW_TITLE"
+existing_id="$(printf '%s' "$views" | grep -o '"id":"[^"]*"[^}]*"title":"filebeat-\*"' | head -1 | sed 's/^"id":"\([^"]*\)".*/\1/')"
+if [ -n "$existing_id" ]; then
+  if printf '%s' "$views" | grep -Fq '"timeFieldName":"@timestamp"'; then
+    printf 'data view exists: %s\n' "$DATA_VIEW_TITLE"
+    exit 0
+  fi
+  curl -fsS -X PUT "$KIBANA_URL/api/data_views/data_view/$existing_id" \
+    -H 'kbn-xsrf: true' -H 'Content-Type: application/json' \
+    -d "{\"data_view\":{\"title\":\"$DATA_VIEW_TITLE\",\"name\":\"Filebeat\",\"timeFieldName\":\"@timestamp\"}}" >/dev/null ||
+    fail "更新 data view 失败: $DATA_VIEW_TITLE"
+  printf 'updated data view: %s\n' "$DATA_VIEW_TITLE"
   exit 0
 fi
 
 curl -fsS -X POST "$KIBANA_URL/api/data_views/data_view" \
   -H 'kbn-xsrf: true' -H 'Content-Type: application/json' \
-  -d "{\"data_view\":{\"title\":\"$DATA_VIEW_TITLE\",\"name\":\"Filebeat\"}}" >/dev/null ||
+  -d "{\"data_view\":{\"title\":\"$DATA_VIEW_TITLE\",\"name\":\"Filebeat\",\"timeFieldName\":\"@timestamp\"}}" >/dev/null ||
   fail "创建 data view 失败: $DATA_VIEW_TITLE"
 printf 'created data view: %s\n' "$DATA_VIEW_TITLE"

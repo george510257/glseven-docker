@@ -69,6 +69,7 @@ grep -q './elk/logstash/config/03-json-filter.conf:/etc/logstash/conf.d/03-json-
 KIBANA_SETUP="$ROOT/common/setup-kibana.sh"
 [ -s "$KIBANA_SETUP" ] || fail "缺少 setup-kibana.sh"
 grep -q 'filebeat-' "$KIBANA_SETUP" || fail "setup-kibana 未引用 filebeat-*"
+grep -q 'timeFieldName' "$KIBANA_SETUP" || fail "setup-kibana 未设置时间字段"
 grep -q 'setup-kibana.sh' "$ROOT/README.md" || fail "README 缺少 setup-kibana 说明"
 pass "kibana log view"
 

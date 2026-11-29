@@ -24,7 +24,7 @@
    - 纯文本用 grok 提取 `TRACE|DEBUG|INFO|WARN|ERROR|FATAL`；
    - `level` 统一小写，删除临时解析字段。
 2. `observability/docker-compose.yml`：elk 挂载该 filter（`:ro`）。
-3. `common/setup-kibana.sh`：等待 Kibana 就绪，幂等创建 data view `filebeat-*`（名称 Filebeat）。
+3. `common/setup-kibana.sh`：等待 Kibana 就绪，幂等创建/更新 data view `filebeat-*`（名称 Filebeat，时间字段 `@timestamp`）。
 4. `ci/scripts/test-observability.sh`、`test-readonly-mounts.sh`：断言 filter、挂载、脚本与 README。
 5. README：ELK 小节补 data view 创建命令与 `level` 字段说明。
 
