@@ -9,6 +9,7 @@ for name in docker-hub npm-proxy pypi-proxy; do
   grep -q "$name" "$SETUP" || fail "脚本缺少仓库 $name"
 done
 grep -q '"httpPort": 5001' "$SETUP" || fail "docker-hub 未使用 5001 connector"
+grep -q 'Host:' "$SETUP" || fail "脚本缺少 Host 头（nginx 按域名分流）"
 grep -q 'listen 5001;' "$ROOT/portal/conf/stream-conf.d/nexus3.conf" || fail "portal 缺少 5001 stream"
 grep -q ':5001:5001' "$ROOT/portal/docker-compose.yml" || fail "portal 未发布 5001"
 grep -q 'setup-nexus-mirrors.sh' "$ROOT/README.md" || fail "README 缺少 Nexus 镜像源说明"

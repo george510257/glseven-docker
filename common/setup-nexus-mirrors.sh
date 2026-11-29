@@ -4,6 +4,7 @@
 set -euo pipefail
 
 NEXUS_URL="${NEXUS_URL:-http://localhost:8081}"
+NEXUS_HOST="${NEXUS_HOST:-nexus3.glseven.local}"
 NEXUS_USER="${NEXUS_USER:-admin}"
 NEXUS_PASSWORD="${NEXUS_PASSWORD:-}"
 
@@ -11,15 +12,15 @@ fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 [ -n "$NEXUS_PASSWORD" ] || fail "需要 NEXUS_PASSWORD（Nexus admin 口令）"
 
 for _ in $(seq 1 60); do
-  if curl -fsS "$NEXUS_URL/service/rest/v1/status" >/dev/null 2>&1; then
+  if curl -fsS -H "Host: $NEXUS_HOST" "$NEXUS_URL/service/rest/v1/status" >/dev/null 2>&1; then
     break
   fi
   sleep 2
 done
-curl -fsS "$NEXUS_URL/service/rest/v1/status" >/dev/null 2>&1 || fail "Nexus 未就绪: $NEXUS_URL"
+curl -fsS -H "Host: $NEXUS_HOST" "$NEXUS_URL/service/rest/v1/status" >/dev/null 2>&1 || fail "Nexus 未就绪: $NEXUS_URL"
 
 repo_exists() {
-  curl -fsS -u "$NEXUS_USER:$NEXUS_PASSWORD" "$NEXUS_URL/service/rest/v1/repositories" |
+  curl -fsS -H "Host: $NEXUS_HOST" -u "$NEXUS_USER:$NEXUS_PASSWORD" "$NEXUS_URL/service/rest/v1/repositories" |
     grep -Eq "\"name\"[[:space:]]*:[[:space:]]*\"$1\""
 }
 
@@ -31,6 +32,7 @@ create_repo() {
   fi
   resp="$(mktemp "${TMPDIR:-/tmp}/glseven-nexus-resp.XXXXXX")"
   code="$(curl -sS -o "$resp" -w '%{http_code}' \
+    -H "Host: $NEXUS_HOST" \
     -u "$NEXUS_USER:$NEXUS_PASSWORD" -H 'Content-Type: application/json' \
     -X POST --data-binary @"$body" "$NEXUS_URL$endpoint")"
   if [ "$code" = "201" ] || [ "$code" = "204" ]; then
