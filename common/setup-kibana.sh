@@ -23,7 +23,7 @@ if [ -n "$existing_id" ]; then
     printf 'data view exists: %s\n' "$DATA_VIEW_TITLE"
     exit 0
   fi
-  curl -fsS -X PUT "$KIBANA_URL/api/data_views/data_view/$existing_id" \
+  curl -fsS -X POST "$KIBANA_URL/api/data_views/data_view/$existing_id" \
     -H 'kbn-xsrf: true' -H 'Content-Type: application/json' \
     -d "{\"data_view\":{\"title\":\"$DATA_VIEW_TITLE\",\"name\":\"Filebeat\",\"timeFieldName\":\"@timestamp\"}}" >/dev/null ||
     fail "更新 data view 失败: $DATA_VIEW_TITLE"
