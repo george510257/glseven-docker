@@ -27,6 +27,7 @@ services:
       - --storage.tsdb.retention.size=10GB
     volumes:
       - ./prometheus/conf/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/conf/rules:/etc/prometheus/rules:ro
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/prometheus/data:/prometheus
     networks:
       glseven:

@@ -29,4 +29,17 @@ for svc in node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporte
 done
 pass "exporters present"
 
+PROM="$ROOT/observability/prometheus/conf/prometheus.yml"
+for job in node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporter blackbox-http blackbox-tcp filebeat; do
+  grep -q "job_name: \"${job}\"" "$PROM" || fail "Prometheus 缺少 job $job"
+done
+grep -q 'rule_files:' "$PROM" || fail "Prometheus 缺少 rule_files"
+RULES="$ROOT/observability/prometheus/conf/rules/glseven.yml"
+[ -s "$RULES" ] || fail "缺少告警规则文件"
+for alert in InstanceDown HostHighCpu HostHighMemory HostDiskLow MySQLDown RedisDown MongoDBDown ProbeFailed ContainerOOM; do
+  grep -q "alert: ${alert}" "$RULES" || fail "规则缺少 $alert"
+done
+grep -q './prometheus/conf/rules:/etc/prometheus/rules:ro' "$ROOT/observability/docker-compose.yml" || fail "rules 未挂载"
+pass "prometheus jobs/rules"
+
 printf 'observability tests: OK\n'

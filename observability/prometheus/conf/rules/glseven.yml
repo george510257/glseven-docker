@@ -1,0 +1,74 @@
+groups:
+  - name: glseven
+    rules:
+      - alert: InstanceDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "实例 {{ $labels.job }} 掉线"
+          description: "{{ $labels.instance }} 已连续 2 分钟不可达"
+      - alert: HostHighCpu
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "宿主 CPU 使用率过高"
+          description: "{{ $labels.instance }} CPU > 85% 持续 10 分钟"
+      - alert: HostHighMemory
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "宿主内存使用率过高"
+          description: "{{ $labels.instance }} 内存 > 90% 持续 10 分钟"
+      - alert: HostDiskLow
+        expr: node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} * 100 < 10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "宿主磁盘可用空间不足"
+          description: "{{ $labels.instance }} 根分区可用 < 10%"
+      - alert: MySQLDown
+        expr: mysql_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MySQL exporter 无法连接"
+          description: "mysql_up == 0 持续 2 分钟"
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis exporter 无法连接"
+          description: "redis_up == 0 持续 2 分钟"
+      - alert: MongoDBDown
+        expr: mongodb_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MongoDB exporter 无法连接"
+          description: "mongodb_up == 0 持续 2 分钟"
+      - alert: ProbeFailed
+        expr: probe_success == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "服务探针失败"
+          description: "{{ $labels.instance }} 连续 2 分钟探测失败"
+      - alert: ContainerOOM
+        expr: increase(container_oom_events_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "容器发生 OOM"
+          description: "{{ $labels.name }} 在 10 分钟内发生 OOM"
