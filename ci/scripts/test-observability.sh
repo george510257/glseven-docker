@@ -42,4 +42,14 @@ done
 grep -q './prometheus/conf/rules:/etc/prometheus/rules:ro' "$ROOT/observability/docker-compose.yml" || fail "rules 未挂载"
 pass "prometheus jobs/rules"
 
+DASH_DIR="$ROOT/observability/grafana/conf/dashboards"
+for d in glseven-overview glseven-host glseven-containers glseven-databases glseven-availability; do
+  [ -s "$DASH_DIR/$d.json" ] || fail "缺少仪表盘 $d"
+  grep -q "\"uid\": \"$d\"" "$DASH_DIR/$d.json" || fail "$d uid 不匹配"
+  grep -q '"prometheus"' "$DASH_DIR/$d.json" || fail "$d 未引用 prometheus 数据源"
+done
+grep -q 'ALERTS' "$DASH_DIR/glseven-overview.json" || fail "总览缺少告警面板"
+grep -q 'probe_success' "$DASH_DIR/glseven-availability.json" || fail "可用性缺少 probe_success"
+pass "dashboards present"
+
 printf 'observability tests: OK\n'
