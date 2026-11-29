@@ -61,4 +61,15 @@ grep -q 'exporter:exporter' "$ROOT/README.md" || fail "README 缺少存量 expor
 grep -q 'glseven-overview' "$ROOT/README.md" || fail "README 缺少监控仪表盘说明"
 pass "exporter user/docs"
 
+FILTER="$ROOT/observability/elk/logstash/config/03-json-filter.conf"
+[ -s "$FILTER" ] || fail "缺少 logstash JSON filter"
+grep -q 'json' "$FILTER" || fail "filter 缺少 json 解析"
+grep -q 'level' "$FILTER" || fail "filter 缺少 level 提取"
+grep -q './elk/logstash/config/03-json-filter.conf:/etc/logstash/conf.d/03-json-filter.conf:ro' "$ROOT/observability/docker-compose.yml" || fail "logstash filter 未挂载"
+KIBANA_SETUP="$ROOT/common/setup-kibana.sh"
+[ -s "$KIBANA_SETUP" ] || fail "缺少 setup-kibana.sh"
+grep -q 'filebeat-' "$KIBANA_SETUP" || fail "setup-kibana 未引用 filebeat-*"
+grep -q 'setup-kibana.sh' "$ROOT/README.md" || fail "README 缺少 setup-kibana 说明"
+pass "kibana log view"
+
 printf 'observability tests: OK\n'

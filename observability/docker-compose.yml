@@ -222,6 +222,8 @@ services:
       - ./elk/kibana/config/kibana.yml:/opt/kibana/config/kibana.yml:ro
       # 覆盖内置 beats 输入为明文（内置版要求 TLS，见该文件头注释）。
       - ./elk/logstash/config/02-beats-input.conf:/etc/logstash/conf.d/02-beats-input.conf:ro
+      # 解析容器 JSON/纯文本日志的 level 字段，供 Kibana 过滤。
+      - ./elk/logstash/config/03-json-filter.conf:/etc/logstash/conf.d/03-json-filter.conf:ro
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/elk/data:/var/lib/elasticsearch
     networks:
       glseven:
