@@ -56,6 +56,124 @@ services:
       # /api/health 为匿名可访问端点；镜像内有 curl（Task 1 实测）。
       test: ["CMD-SHELL", "curl -f -s -o /dev/null http://localhost:3000/api/health || exit 1"]
 
+  node-exporter:
+    extends: *healthy
+    image: prom/node-exporter:v1.9.1
+    container_name: node-exporter
+    hostname: node-exporter
+    pid: host
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host/root
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro,rslave
+    networks:
+      glseven:
+        ipv4_address: 172.18.2.5
+    healthcheck:
+      test: ["NONE"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  cadvisor:
+    extends: *healthy
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: cadvisor
+    hostname: cadvisor
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks:
+      glseven:
+        ipv4_address: 172.18.2.6
+    healthcheck:
+      test: ["NONE"]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  mysqld-exporter:
+    extends: *healthy
+    image: prom/mysqld-exporter:v0.17.2
+    container_name: mysqld-exporter
+    hostname: mysqld-exporter
+    environment:
+      DATA_SOURCE_NAME: "exporter:exporter@(mysql:3306)/"
+    networks:
+      glseven:
+        ipv4_address: 172.18.2.7
+    healthcheck:
+      test: ["NONE"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  redis-exporter:
+    extends: *healthy
+    image: oliver006/redis_exporter:v1.67.0
+    container_name: redis-exporter
+    hostname: redis-exporter
+    environment:
+      REDIS_ADDR: "redis://redis:6379"
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-glseven_redis_2024}"
+    networks:
+      glseven:
+        ipv4_address: 172.18.2.8
+    healthcheck:
+      test: ["NONE"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  mongodb-exporter:
+    extends: *healthy
+    image: percona/mongodb_exporter:0.43.0
+    container_name: mongodb-exporter
+    hostname: mongodb-exporter
+    environment:
+      MONGODB_URI: "mongodb://root:root@mongo:27017"
+    command: ["--collect-all"]
+    networks:
+      glseven:
+        ipv4_address: 172.18.2.9
+    healthcheck:
+      test: ["NONE"]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  blackbox-exporter:
+    extends: *healthy
+    image: prom/blackbox-exporter:v0.27.0
+    container_name: blackbox-exporter
+    hostname: blackbox-exporter
+    volumes:
+      - ./blackbox/conf/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    networks:
+      glseven:
+        ipv4_address: 172.18.2.10
+    healthcheck:
+      test: ["NONE"]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
   filebeat:
     # 日志采集器：把各容器日志送进 elk 的 logstash（5044）——补上「ELK 服务端就绪但无生产者」的缺口
     # （2026-09-21 审查发现：此前全栈无任何 beats/logstash 客户端配置，Kibana 恒空）。

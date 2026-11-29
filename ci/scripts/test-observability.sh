@@ -2,6 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+pass() { printf 'ok: %s\n' "$*"; }
 
 grep -Fq 'retention.time=15d' "$ROOT/observability/docker-compose.yml" || fail "Prometheus 缺少 retention.time"
 grep -Fq 'retention.size=10GB' "$ROOT/observability/docker-compose.yml" || fail "Prometheus 缺少 retention.size"
@@ -16,5 +17,16 @@ grep -Fq '"up"' "$DASH" || fail "面板缺少 up 查询"
 
 grep -Fq 'force-recreate filebeat' "$ROOT/README.md" || fail "README 缺少 filebeat 重建升级步骤"
 grep -Fq 'reset-admin-password' "$ROOT/README.md" || fail "README 缺少 Grafana 口令重置说明"
+
+OBS="$ROOT/observability/docker-compose.yml"
+for svc in node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporter blackbox-exporter; do
+  grep -q "^  ${svc}:$" "$OBS" || fail "缺少 exporter 服务 $svc"
+done
+! grep -q '^    ports:' "$OBS" || fail "observability 不应发布宿主端口"
+for svc in node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporter blackbox-exporter; do
+  grep -q " $svc" "$ROOT/common/check-consistency.sh" || fail "INTERNAL_ONLY 缺少 $svc"
+  grep -q " $svc" "$ROOT/common/compose-list.sh" || fail "Apple Silicon 白名单缺少 $svc"
+done
+pass "exporters present"
 
 printf 'observability tests: OK\n'

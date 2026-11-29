@@ -18,7 +18,7 @@ profile_includes_devops() {
 }
 
 # Apple Silicon 的 amd64 ELK 无法在 Rosetta 模拟层提供 seccomp；只启动可用的监控服务。
-COMPOSE_SERVICES_OBSERVABILITY_APPLE_SILICON=(prometheus grafana)
+COMPOSE_SERVICES_OBSERVABILITY_APPLE_SILICON=(prometheus grafana node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporter blackbox-exporter)
 
 is_apple_silicon() {
   [[ "${1:-}" == "Darwin" && "${2:-}" == "arm64" ]]
