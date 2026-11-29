@@ -100,4 +100,17 @@ create_repo docker-hub /service/rest/v1/repositories/docker/proxy "$tmpdir/docke
 create_repo npm-proxy /service/rest/v1/repositories/npm/proxy "$tmpdir/npm-proxy.json"
 create_repo pypi-proxy /service/rest/v1/repositories/pypi/proxy "$tmpdir/pypi-proxy.json"
 
+active_realms="$(curl -fsS -H "Host: $NEXUS_HOST" -u "$NEXUS_USER:$NEXUS_PASSWORD" \
+  "$NEXUS_URL/service/rest/v1/security/realms/active")"
+if printf '%s' "$active_realms" | grep -q '"DockerToken"'; then
+  printf 'DockerToken realm already active\n'
+else
+  updated_realms="$(printf '%s' "$active_realms" | sed 's/]$/,"DockerToken"]/')"
+  curl -fsS -H "Host: $NEXUS_HOST" -u "$NEXUS_USER:$NEXUS_PASSWORD" \
+    -H 'Content-Type: application/json' -X PUT --data-binary "$updated_realms" \
+    "$NEXUS_URL/service/rest/v1/security/realms/active" >/dev/null ||
+    fail "启用 DockerToken realm 失败"
+  printf 'enabled DockerToken realm\n'
+fi
+
 printf 'nexus mirrors: OK\n'

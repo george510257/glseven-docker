@@ -240,7 +240,7 @@ realm JSON 修改后不会自动覆盖已存在 realm；重新导入步骤见 `s
 ### Nexus 统一镜像源（四期）
 
 - 仓库：`docker-hub`（Docker Hub proxy，connector 5001）、`npm-proxy`、`pypi-proxy`（均经 Nexus 8081）。
-- 创建（幂等）：`NEXUS_PASSWORD=<Nexus admin 口令> bash common/setup-nexus-mirrors.sh`。
+- 创建（幂等）：`NEXUS_PASSWORD=<Nexus admin 口令> bash common/setup-nexus-mirrors.sh`（同时启用 `DockerToken` realm，Docker 匿名拉取所需）。
 - Docker 客户端（Linux）：在 `/etc/docker/daemon.json` 加 `"registry-mirrors": ["http://localhost:5001"]` 后重启 Docker；macOS Docker Desktop 在 Settings → Docker Engine 加同样配置。5001 不受 AirPlay 影响。
 - npm：`npm config set registry http://nexus3.glseven.local:8081/repository/npm-proxy/`。
 - pip：`pip config set global.index-url http://nexus3.glseven.local:8081/repository/pypi-proxy/simple`，并 `pip config set global.trusted-host nexus3.glseven.local`（HTTP）。
