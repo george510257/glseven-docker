@@ -72,4 +72,9 @@ grep -q 'filebeat-' "$KIBANA_SETUP" || fail "setup-kibana 未引用 filebeat-*"
 grep -q 'setup-kibana.sh' "$ROOT/README.md" || fail "README 缺少 setup-kibana 说明"
 pass "kibana log view"
 
+grep -Fq '${DOCKER_ROOT_DIR:-/var/lib/docker}/containers:/var/lib/docker/containers:ro' "$ROOT/observability/docker-compose.yml" || fail "filebeat 未使用 DOCKER_ROOT_DIR"
+grep -q '^DOCKER_ROOT_DIR=' "$ROOT/.env.local.example" || fail "local 示例缺少 DOCKER_ROOT_DIR"
+grep -q '^DOCKER_ROOT_DIR=' "$ROOT/.env.sit.example" || fail "sit 示例缺少 DOCKER_ROOT_DIR"
+pass "filebeat docker root"
+
 printf 'observability tests: OK\n'
