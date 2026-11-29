@@ -1,6 +1,6 @@
 # glseven-docker
 
-面向开发环境的微服务基础设施 Docker Compose 编排：7 个职能域、27 个容器（nginx 门户 + 26 个后端服务），统一运行在外部网络 `glseven`（172.18.0.0/16），一键起停、固定 IP、数据落盘宿主目录。
+面向开发环境的微服务基础设施 Docker Compose 编排：7 个职能域、33 个容器（nginx 门户 + 32 个后端服务），统一运行在外部网络 `glseven`（172.18.0.0/16），一键起停、固定 IP、数据落盘宿主目录。
 
 ## 快速开始
 
@@ -39,7 +39,7 @@ bash shutdown.sh
 | 域（包） | 服务（容器内固定 IP 末位） | IP 段 | 启动批次 |
 |---|---|---|---|
 | infra | mysql .1、redis .2、mongo .3、mongo-express .4、adminer .5、rabbitmq .6、kafka .7、etcd .8 | 172.18.1.x | BASE |
-| observability | prometheus .1、grafana .2、elk .3、filebeat .4 | 172.18.2.x | BASE |
+| observability | prometheus .1、grafana .2、elk .3、filebeat .4、node-exporter .5、cadvisor .6、mysqld-exporter .7、redis-exporter .8、mongodb-exporter .9、blackbox-exporter .10 | 172.18.2.x | BASE |
 | security | openldap .1、php-ldap-admin .2、keycloak .3 | 172.18.3.x | DEFERRED |
 | platform | nacos .1、xxl-job-admin .2、nexus3 .3、portainer .4、apisix .5 | 172.18.4.x | DEFERRED |
 | apps | ollama .1、open-webui .2、moontv .3、iptv .4 | 172.18.5.x | DEFERRED |
@@ -88,7 +88,7 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 | GitLab | http://gitlab.glseven.local:8080 | 代码仓库与 CI/CD（仅 sit 档案启动） |
 | Portainer | http://portainer.glseven.local:9000 | 容器管理 |
 | APISIX | http://apisix.glseven.local:9180/ui | Dashboard / Admin API（X-API-KEY 见 profile 的 `APISIX_ADMIN_KEY`）；数据面 :9080 |
-| Prometheus | http://prometheus.glseven.local:9090 | 指标（7 个抓取 job） |
+| Prometheus | http://prometheus.glseven.local:9090 | 指标（15 个抓取 job） |
 | Grafana | http://grafana.glseven.local:3000 | 可视化（数据源已 provision） |
 | Kibana | http://elk.glseven.local:5601 | 日志检索（ES API 同域名 :9200） |
 | etcd | http://etcd.glseven.local:2379/health | 健康检查 API（`/version`、`/metrics` 可用；stream TCP 透传） |
@@ -100,7 +100,7 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 全部端点统一为「域名 + 容器原生端口」。纯 TCP 协议端口由 nginx stream 透明转发（**端口号 = 原生默认**，也可用域名形式如 `mysql.glseven.local:3306`）：
 mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、etcd 2379、ldap 389/636、nacos 8848/9848、ollama 11434、beats 5044、registry 5000。
 
-仅容器网络内（未代理）：keycloak 管理端口 9000、apisix prometheus 指标 9091、etcd peer 2380、filebeat 指标 5066（filebeat 是日志生产者，无用户界面，三类同步点检查中整体豁免）。kafka PLAINTEXT 9092 虽经 stream 透传宿主，但 advertised 裸名 `kafka:9092` 宿主不可解析，协议层对宿主不可用，Kafka 客户端一律走 29092（见下方「Kafka 双 listener」）。
+仅容器网络内（未代理）：keycloak 管理端口 9000、apisix prometheus 指标 9091、etcd peer 2380、filebeat 指标 5066、exporter 端口 9100 / 8080 / 9104 / 9121 / 9216 / 9115（node / cAdvisor / MySQL / Redis / Mongo / blackbox）；filebeat 与 exporter 均仅容器网络内，无用户界面，三类同步点检查中整体豁免。kafka PLAINTEXT 9092 虽经 stream 透传宿主，但 advertised 裸名 `kafka:9092` 宿主不可解析，协议层对宿主不可用，Kafka 客户端一律走 29092（见下方「Kafka 双 listener」）。
 
 ## sit CI/CD 平台（devops 域）
 
@@ -112,7 +112,16 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 - **compose 模板**：`common/base-service.yml` 提供 `service-base` / `service-common` / `service-healthy` 三层模板；各域服务用 `extends: *healthy`（无探针用 `*base`/`*common`）引用，公共字段不要重复。
 - **服务互访走服务名**（Docker DNS），不硬编码 IP；固定 IP 仅用于宿主侧排查与防火墙放行。
 - **配置档案**：`.env.local` / `.env.sit` 承载机器相关值（`PORT_BIND_IP`、`DOCKER_VOLUME`、`KAFKA_EXTERNAL_HOST`、`REDIS_PASSWORD`、`GRAFANA_ADMIN_PASSWORD`、`APISIX_ADMIN_KEY`、`XXL_JOB_ACCESS_TOKEN`、`KEYCLOAK_ADMIN_PASSWORD`），由 `startup.sh --profile` 选择；缺任一必填键 preflight 会直接失败。`*.local.conf` 为本机专属 vhost，二者均 gitignore。
-- **监控接入**：`observability/prometheus/conf/prometheus.yml` 抓取 prometheus / rabbitmq / nacos / apisix / etcd / keycloak / grafana 共 7 个 job；kafka、elk、moontv 不接入的原因见文件内注释。Prometheus 保留 15 天 / 10GB；filebeat 自监控经 Beats monitoring 进入 Kibana Stack Monitoring（5066 是 JSON，不经 Prometheus）；Grafana 预置 Targets 面板。
+- **监控接入**：`observability/prometheus/conf/prometheus.yml` 抓取 15 个 job（原 7 个 + node-exporter / cAdvisor / mysqld / redis / mongodb / filebeat / blackbox-http / blackbox-tcp）；kafka、elk、moontv 不接入的原因见文件内注释。Prometheus 保留 15 天 / 10GB。
+- **告警与仪表盘**：规则在 `observability/prometheus/conf/rules/glseven.yml`，仅在 Prometheus `/alerts` 与 Grafana 总览面板可见（暂不部署 Alertmanager）。Grafana 预置 6 个仪表盘：Glseven Targets / Overview / Host / Containers / Databases / Availability（文件 `glseven-overview`、`glseven-host`、`glseven-containers`、`glseven-databases`、`glseven-availability`、`glseven-targets`）。
+- **MySQL exporter（存量卷）**：DSN 为 `exporter:exporter@(mysql:3306)/`；全新卷由 `init.sql` 自动创建，存量卷手动执行：
+
+  ```sql
+  create user `exporter`@`%` identified with caching_sha2_password by 'exporter';
+  grant process, replication client, select on *.* to `exporter`@`%`;
+  ```
+
+- **arm64 说明**：filebeat/elk 在 Apple Silicon 仍跳过，filebeat job 显示 down 属预期。
 - **资源上限**：ELK 的 ES 堆 1g / Logstash 512m，Kafka 512m，Nexus 768m；Redis `maxmemory 256mb` + `allkeys-lru`；未设硬 `mem_limit`。
 - **日志接入**：`filebeat`（observability 域，172.18.2.4）经 Docker 容器日志接口采集，直发 `elk:5044` 的 logstash；`observability/elk/logstash/config/02-beats-input.conf` 覆盖镜像内置输入为**明文**（内置版要求 TLS）。Kibana 索引前缀为 `filebeat-`（非 `logstash-*`）。
 - **新增服务的同步点**：加一个服务要改 5 处——`<域>/docker-compose.yml`（服务定义用 `extends: *healthy`）、`portal/docker-compose.yml`（ports）、`portal/conf/{conf.d,stream-conf.d}/<服务名>.conf`、`portal/html/index.html` 卡片、README 的 /etc/hosts 清单与访问矩阵。`common/check-consistency.sh`（preflight 第 8 步）会机械校验这些同步点，漏改会告警但不阻断启动。

@@ -16,4 +16,8 @@ create database `keycloak` character set 'utf8mb4' collate 'utf8mb4_unicode_ci';
 create user `keycloak`@`%` identified with caching_sha2_password by 'keycloak';
 grant all privileges on `keycloak`.* to `keycloak`@`%`;
 
+-- Prometheus mysqld-exporter
+create user `exporter`@`%` identified with caching_sha2_password by 'exporter';
+grant process, replication client, select on *.* to `exporter`@`%`;
+
 flush privileges;

@@ -25,6 +25,6 @@ grep_file 'PORT_BIND_IP:-127.0.0.1}:8080:8080' portal/docker-compose.yml
 grep_file 'PORT_BIND_IP:-127.0.0.1}:2222:2222' portal/docker-compose.yml
 grep_file 'data-host="gitlab"' portal/html/index.html
 grep_file 'gitlab.glseven.local' README.md
-grep_file 'INTERNAL_ONLY="filebeat gitlab-runner"' common/check-consistency.sh
+grep_file 'INTERNAL_ONLY=".*gitlab-runner.*"' common/check-consistency.sh
 
 printf 'devops domain tests: OK\n'

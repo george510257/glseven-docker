@@ -33,7 +33,7 @@ assert_false "Darwin x86_64 is not Apple Silicon" \
 assert_false "Linux arm64 is not Apple Silicon" \
   is_apple_silicon Linux arm64
 
-expected_services="prometheus grafana"
+expected_services="prometheus grafana node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporter blackbox-exporter"
 actual_services="${COMPOSE_SERVICES_OBSERVABILITY_APPLE_SILICON[*]}"
 [[ "$actual_services" == "$expected_services" ]] ||
   fail "Apple Silicon observability services: expected '$expected_services', got '$actual_services'"
