@@ -15,58 +15,6 @@ services:
 
 # Apps 172.18.5.x ==================================================================================
 
-  ollama:
-    extends: *healthy
-    image: ollama/ollama:0.33.3
-    container_name: ollama
-    hostname: ollama
-    tty: true
-    env_file:
-      - env/ollama.env
-    volumes:
-      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/ollama:/root/.ollama
-    networks:
-      glseven:
-        ipv4_address: 172.18.5.1
-    healthcheck:
-      test: ["CMD-SHELL", "ollama ls"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-    deploy:
-      resources:
-        limits:
-          cpus: "4.0"
-          memory: 8G
-        # GPU 硬请求已移除：nvidia device 驱动在 macOS(Docker Desktop) 上不存在，
-        # 会导致 compose up 失败（could not select device driver "nvidia"）；
-        # ollama 无 GPU 时自动回退 CPU 运行。Linux 宿主如需 GPU 加速，按需追加：
-        #   reservations:
-        #     devices:
-        #       - driver: nvidia
-        #         capabilities: [ gpu ]
-        #         count: all
-
-  open-webui:
-    extends: *healthy
-    image: ghcr.io/open-webui/open-webui:v0.11.3
-    container_name: open-webui
-    hostname: open-webui
-    env_file:
-      - env/open-webui.env
-    volumes:
-      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/open-webui/data:/app/backend/data
-    depends_on:
-      ollama:
-        condition: service_healthy
-    networks:
-      glseven:
-        ipv4_address: 172.18.5.2
-    healthcheck:
-      # /health 为 open-webui 自带端点；探针工具按 Task 1 验证结果。
-      test: ["CMD-SHELL", "curl -f -s -o /dev/null http://localhost:8080/health || exit 1"]
-
   moontv:
     extends: *healthy
     image: ghcr.io/moontechlab/lunatv:v100.1.3

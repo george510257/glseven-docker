@@ -10,7 +10,6 @@ pass() { printf 'ok: %s\n' "$*"; }
 REALM="$ROOT/security/keycloak/import/glseven-realm.json"
 LDIF="$ROOT/security/openldap/bootstrap/10-base-structure.ldif"
 GRAFANA_INI="$ROOT/observability/grafana/conf/config/grafana.ini"
-WEBUI_ENV="$ROOT/apps/env/open-webui.env"
 GITLAB_COMPOSE="$ROOT/devops/docker-compose.yml"
 KEYCLOAK_COMPOSE="$ROOT/security/docker-compose.yml"
 RABBIT_COMPOSE="$ROOT/infra/docker-compose.yml"
@@ -67,9 +66,9 @@ grep -q '"name": "profile"' "$REALM" || fail "realm missing profile client scope
 grep -q '"name": "email"' "$REALM" || fail "realm missing email client scope"
 ! grep -q '"web-origins"' "$REALM" || fail "realm references undefined web-origins scope"
 ! grep -q '"microprofile-jwt"' "$REALM" || fail "realm references undefined microprofile-jwt scope"
-[ "$(grep -c '"defaultClientScopes": \["profile", "email", "groups"\]' "$REALM")" -eq 4 ] ||
+[ "$(grep -c '"defaultClientScopes": \["profile", "email", "groups"\]' "$REALM")" -eq 3 ] ||
   fail "each client must default to profile/email/groups scopes"
-for client in grafana open-webui gitlab portainer; do
+for client in grafana gitlab portainer; do
   assert_client "$client"
 done
 grep -q -- '--import-realm' "$KEYCLOAK_COMPOSE" || fail "keycloak must import realm"
@@ -91,16 +90,6 @@ grep -q '^api_url = http://keycloak.glseven.local:8080/realms/glseven/protocol/o
 grep -q '^login_attribute_path = email$' "$GRAFANA_INI" || fail "grafana login_attribute_path must be email (avoid local admin collision)"
 grep -q "role_attribute_path = .*glseven-admins.*GrafanaAdmin" "$GRAFANA_INI" || fail "grafana role mapping"
 pass "grafana OIDC"
-
-# ---- Open WebUI ----
-grep -q '^ENABLE_SIGNUP=false$' "$WEBUI_ENV" || fail "open-webui ENABLE_SIGNUP must be false"
-grep -q '^ENABLE_OAUTH_SIGNUP=true$' "$WEBUI_ENV" || fail "open-webui ENABLE_OAUTH_SIGNUP must be true"
-grep -q '^OAUTH_CLIENT_ID=open-webui$' "$WEBUI_ENV" || fail "open-webui client id"
-grep -q "^OAUTH_CLIENT_SECRET=$(realm_secret open-webui)$" "$WEBUI_ENV" || fail "open-webui secret mismatch"
-grep -q '^OPENID_PROVIDER_URL=http://keycloak.glseven.local:8080/realms/glseven/.well-known/openid-configuration$' "$WEBUI_ENV" || fail "open-webui discovery url"
-grep -q '^OPENID_REDIRECT_URI=http://open-webui.glseven.local:8080/oauth/oidc/callback$' "$WEBUI_ENV" || fail "open-webui redirect uri"
-grep -q '^WEBUI_URL=http://open-webui.glseven.local:8080$' "$WEBUI_ENV" || fail "open-webui WEBUI_URL missing"
-pass "open-webui OIDC"
 
 # ---- GitLab ----
 grep -q 'omniauth_providers' "$GITLAB_COMPOSE" || fail "gitlab omniauth missing"
@@ -137,7 +126,6 @@ grep -q '^### 统一账号（SSO）$' "$README" || fail "README missing SSO sect
 grep -q '31.100' "$README" || fail "README missing wildcard DNS note"
 grep -q '^#### Portainer OAuth 配置' "$README" || fail "README missing Portainer OAuth runbook"
 grep -q '^#### Nexus LDAP 配置' "$README" || fail "README missing Nexus LDAP runbook"
-grep -q '提权' "$README" || fail "README missing open-webui admin promotion note"
 grep -q '同名' "$README" || fail "README missing admin name-collision note"
 pass "README runbook"
 

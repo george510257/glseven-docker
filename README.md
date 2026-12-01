@@ -1,10 +1,10 @@
 # glseven-docker
 
-面向开发环境的微服务基础设施 Docker Compose 编排：7 个职能域、33 个容器（nginx 门户 + 32 个后端服务），统一运行在外部网络 `glseven`（172.18.0.0/16），一键起停、固定 IP、数据落盘宿主目录。
+面向开发环境的微服务基础设施 Docker Compose 编排：7 个职能域、31 个容器（nginx 门户 + 30 个后端服务），统一运行在外部网络 `glseven`（172.18.0.0/16），一键起停、固定 IP、数据落盘宿主目录。
 
 ## 快速开始
 
-前置：Docker Compose v2+（compose 文件使用顶层 `name:` 字段）。GPU 场景默认关闭，见下方「已知平台限制」的 ollama GPU 条目。
+前置：Docker Compose v2+（compose 文件使用顶层 `name:` 字段）。
 
 ```shell
 # 1. 选择配置档案（local = 本机；sit = 家里测试服务器）
@@ -12,8 +12,8 @@ cp .env.local.example .env.local
 # sit：cp .env.sit.example .env.sit，并按机器修改 DOCKER_VOLUME / KAFKA_EXTERNAL_HOST
 
 # 2. 域名：*.glseven.local 由通配 DNS 指向测试服务器（31.100），常规使用无需 /etc/hosts；
-#    以下 hosts 行含 25 个主机名（服务二级域名 = 容器名，门户为 portal，零别名），作为离线/本地 profile 兜底，可选执行。
-echo '127.0.0.1 portal.glseven.local gitlab.glseven.local mysql.glseven.local redis.glseven.local mongo.glseven.local mongo-express.glseven.local adminer.glseven.local rabbitmq.glseven.local kafka.glseven.local etcd.glseven.local prometheus.glseven.local grafana.glseven.local elk.glseven.local openldap.glseven.local php-ldap-admin.glseven.local keycloak.glseven.local nacos.glseven.local xxl-job-admin.glseven.local nexus3.glseven.local portainer.glseven.local apisix.glseven.local ollama.glseven.local open-webui.glseven.local moontv.glseven.local iptv.glseven.local' | sudo tee -a /etc/hosts
+#    以下 hosts 行含 23 个主机名（服务二级域名 = 容器名，门户为 portal，零别名），作为离线/本地 profile 兜底，可选执行。
+echo '127.0.0.1 portal.glseven.local gitlab.glseven.local mysql.glseven.local redis.glseven.local mongo.glseven.local mongo-express.glseven.local adminer.glseven.local rabbitmq.glseven.local kafka.glseven.local etcd.glseven.local prometheus.glseven.local grafana.glseven.local elk.glseven.local openldap.glseven.local php-ldap-admin.glseven.local keycloak.glseven.local nacos.glseven.local xxl-job-admin.glseven.local nexus3.glseven.local portainer.glseven.local apisix.glseven.local moontv.glseven.local iptv.glseven.local' | sudo tee -a /etc/hosts
 
 # 3. 启动：--profile 选择档案；首次必须显式指定，之后可省略（沿用 .glseven-profile）
 bash startup.sh --profile local
@@ -42,7 +42,7 @@ bash shutdown.sh
 | observability | prometheus .1、grafana .2、elk .3、filebeat .4、node-exporter .5、cadvisor .6、mysqld-exporter .7、redis-exporter .8、mongodb-exporter .9、blackbox-exporter .10 | 172.18.2.x | BASE |
 | security | openldap .1、php-ldap-admin .2、keycloak .3 | 172.18.3.x | DEFERRED |
 | platform | nacos .1、xxl-job-admin .2、nexus3 .3、portainer .4、apisix .5 | 172.18.4.x | DEFERRED |
-| apps | ollama .1、open-webui .2、moontv .3、iptv .4 | 172.18.5.x | DEFERRED |
+| apps | moontv .3、iptv .4 | 172.18.5.x | DEFERRED |
 | devops | gitlab .1、gitlab-runner .2 | 172.18.7.x | DEVOPS（仅 sit） |
 | portal | nginx .1 | 172.18.6.x | PORTAL |
 
@@ -92,13 +92,11 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 | Grafana | http://grafana.glseven.local:3000 | 可视化（数据源已 provision） |
 | Kibana | http://elk.glseven.local:5601 | 日志检索（ES API 同域名 :9200） |
 | etcd | http://etcd.glseven.local:2379/health | 健康检查 API（`/version`、`/metrics` 可用；stream TCP 透传） |
-| Ollama | http://ollama.glseven.local:11434 | API 状态页（stream TCP 透传） |
-| Open WebUI | http://open-webui.glseven.local:8080 | LLM 对话 |
 | MoonTV | http://moontv.glseven.local:3000 | 影视聚合 |
 | iPTV | http://iptv.glseven.local:1905/admin | IPTV 直播源管理后台（M3U /interface.m3u） |
 
 全部端点统一为「域名 + 容器原生端口」。纯 TCP 协议端口由 nginx stream 透明转发（**端口号 = 原生默认**，也可用域名形式如 `mysql.glseven.local:3306`）：
-mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、etcd 2379、ldap 389/636、nacos 8848/9848、ollama 11434、beats 5044、registry 5000/5001（5000 Docker Hosted，5001 Docker Hub 代理）。
+mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、etcd 2379、ldap 389/636、nacos 8848/9848、beats 5044、registry 5000/5001（5000 Docker Hosted，5001 Docker Hub 代理）。
 
 仅容器网络内（未代理）：keycloak 管理端口 9000、apisix prometheus 指标 9091、etcd peer 2380、filebeat 指标 5066、exporter 端口 9100 / 8080 / 9104 / 9121 / 9216 / 9115（node / cAdvisor / MySQL / Redis / Mongo / blackbox）；filebeat 与 exporter 均仅容器网络内，无用户界面，三类同步点检查中整体豁免。kafka PLAINTEXT 9092 虽经 stream 透传宿主，但 advertised 裸名 `kafka:9092` 宿主不可解析，协议层对宿主不可用，Kafka 客户端一律走 29092（见下方「Kafka 双 listener」）。
 
@@ -186,15 +184,14 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 | 服务 | 方式 | 说明 |
 |---|---|---|
 | Grafana | OIDC | `glseven-admins` → GrafanaAdmin，其余 Viewer；SSO 登录名用 email（`admin@glseven.local`），避免与本地 admin 同名；本地 admin 仍可登录 |
-| Open WebUI | OIDC | 关闭本地注册；全新卷首个 OAuth 用户为管理员，存量卷需由本地 admin **提权**（Admin Panel → Users → 角色） |
-| GitLab（仅 sit） | OIDC | 自动建号（用户名冲突时 GitLab 自动加后缀）；HTTP issuer 需 `discovery: false` + 显式端点；管理员权限仍由 GitLab 本地管理；改动 `devops/docker-compose.yml` 后需 sit 宿主手工部署 |
+| GitLab（仅 sit） | OIDC | 自动建号（用户名冲突时 GitLab 自动加后缀）；HTTP issuer 需 `discovery: false` + 显式端点；管理员权限仍由 GitLab 本地管理；改动 `platform/docker-compose.yml` 后需 sit 宿主手工部署 |
 | Portainer | OAuth | 见下方 UI 配置 |
 | Nexus | LDAP | 见下方 UI 配置 |
 | RabbitMQ | LDAP | LDAP 优先（`internal` 回落）；tag 映射在 `infra/rabbitmq/advanced.config`，授权查询用 rootDN 服务账号；管理界面与 AMQP 均可用目录账号 |
 
-不接入：Nacos（仅自建账号）、XXL-Job、MoonTV、Kibana/ES（需开启 xpack security）。各应用本地账号（Grafana admin、Open WebUI admin、Keycloak bootstrap、RabbitMQ admin 等）保持原样，不随 SSO 改动。
+不接入：Nacos（仅自建账号）、XXL-Job、MoonTV、Kibana/ES（需开启 xpack security）。各应用本地账号（Grafana admin、Keycloak bootstrap、RabbitMQ admin 等）保持原样，不随 SSO 改动。
 
-**登录与兜底**：访问各服务域名 → 跳转 `keycloak.glseven.local:8080` → `admin` / `admin123`；Keycloak 不可用时仍可用各应用本地 admin 登录（全新 Open WebUI 卷例外：无本地 admin 且已关闭注册，只能等 Keycloak 恢复）。
+**登录与兜底**：访问各服务域名 → 跳转 `keycloak.glseven.local:8080` → `admin` / `admin123`；Keycloak 不可用时仍可用各应用本地 admin 登录。
 
 **同名账号说明**：目录超级管理员用户名 `admin` 与各应用本地 `admin` 同名，各应用匹配方式不同。优先用 `demo` 验收普通用户路径；Grafana 的 `glseven-admins → GrafanaAdmin` 验证若被本地 admin 遮蔽，可在 Grafana 用户列表确认 OAuth 用户，或临时把 `demo` 加入 `glseven-admins` 验证。RabbitMQ 采用 LDAP 优先，本地 `admin/admin` 会被目录 `admin/admin123` 遮蔽（本地其他用户仍可回落 internal）；Nexus 若本地 admin 优先，可在 Security → Realms 把 LDAP 调到 Local 之上。本地账号本身未改动。
 
@@ -229,7 +226,6 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 | 凭据 | 位置 |
 |---|---|
 | grafana client secret | `security/keycloak/import/glseven-realm.json` + `observability/grafana/conf/config/grafana.ini` |
-| open-webui client secret | realm JSON + `apps/env/open-webui.env` |
 | gitlab client secret | realm JSON + `devops/docker-compose.yml` |
 | portainer client secret | realm JSON + Portainer UI |
 | LDAP bind（`cn=admin`） | `security/env/openldap.env` + realm JSON `bindCredential` + `security/env/phpldapadmin.env` |
@@ -379,6 +375,4 @@ BACKUP_DIR=/path KEEP_BACKUPS=14 bash backup.sh --profile sit   # 覆盖目录/�
 - **phpLDAPadmin 登录**：登录者必须是目录内真实条目，而 osixia/openldap 只把 `cn=admin` 设为 olcRootDN（DB 级 bind 凭据，无目录条目），因此仓库附 `security/openldap/bootstrap/admin-entry.ldif`（含 `uid=admin`），首次初始化卷后需导入一次（命令见该文件头注释），导入后 USER ID 填 `admin` 登录（bind 实际走 olcRootDN，具全权）。登录后若见一次 500 页，刷新即可（登录表单闪存残留，一次性）。另：PLA 检索用户需绑定搜索账号（默认 ACL 拒匿名读），见 `security/env/phpldapadmin.env`。
 - **Registry :5000**：端口绑定主体是 nginx（portal），但 macOS 上该端口仍可能被 AirPlay Receiver（ControlCenter 进程）占用导致容器启动报 `port is already allocated`，需在系统设置关闭 AirPlay Receiver（全栈唯一需宿主侧配合的端口）。
 - **GitLab/Runner（devops 域）**：仅 `sit` 档案启动（`profile_includes_devops` 门控）；本机 `local` 访问 `gitlab.glseven.local:8080` 返回 502 属预期。GitLab 常驻约 3–3.5 GiB，legion 可用内存约 6 GiB 时需限制构建并发（runner `concurrent = 1`）。
-- **ollama GPU**：GPU 请求默认关闭（apps/docker-compose.yml 中 `deploy.resources.reservations` 为注释块）。Linux 宿主如需 GPU 加速，取消该注释块后 `docker compose --env-file .env.local -f apps/docker-compose.yml up -d ollama`，要求 NVIDIA 驱动 ≥550（旧卡 ≥570）；macOS Docker Desktop 无 nvidia device driver，保持默认 CPU 运行。
-- **open-webui 首启**：需从 HuggingFace 下载 embedding 模型，网络受限环境可用环境变量 `HF_ENDPOINT=https://hf-mirror.com` 指向镜像源。
 - **filebeat 挂 docker.sock**：以 `user: root` 运行并只读挂载 `/var/run/docker.sock` 与 `/var/lib/docker/containers`（采集容器日志所需）。Docker Desktop（macOS/Windows）下这些路径由 VM 侧提供，通常可直接工作；若日志采集为空，先 `docker logs filebeat` 看是否为 socket 路径差异。该容器的 docker.sock 是**只读**挂载，不具备改写宿主 Docker 状态的能力。

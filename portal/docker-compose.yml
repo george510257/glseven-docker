@@ -16,7 +16,7 @@ services:
 # Portal 172.18.6.x ================================================================================
 
   nginx:
-    # 统一入口：http 虚拟主机（监听端口 = 容器原生端口，24 个 server 块，含根域兼容跳转与共享端口 default_server 兜底）+ stream TCP 透明转发（17 条原生端口）。
+    # 统一入口：http 虚拟主机（监听端口 = 容器原生端口，23 个 server 块，含根域兼容跳转与共享端口 default_server 兜底）+ stream TCP 透明转发（17 条原生端口）。
     # 全栈唯一持有宿主端口的容器；stream 静态上游依赖 portal 最后一批启动（compose-list.sh）。
     extends: *healthy
     image: nginx:1.30.4
@@ -55,7 +55,6 @@ services:
       - "${PORT_BIND_IP:-127.0.0.1}:636:636"      # stream → openldap LDAPS
       - "${PORT_BIND_IP:-127.0.0.1}:8848:8848"    # stream → nacos Open API
       - "${PORT_BIND_IP:-127.0.0.1}:9848:9848"    # stream → nacos gRPC
-      - "${PORT_BIND_IP:-127.0.0.1}:11434:11434"  # stream → ollama
       - "${PORT_BIND_IP:-127.0.0.1}:5044:5044"    # stream → elk Beats
       - "${PORT_BIND_IP:-127.0.0.1}:5000:5000"    # stream → nexus3 Docker Registry（AirPlay 见 README）
       - "${PORT_BIND_IP:-127.0.0.1}:5001:5001"    # stream → nexus3 Docker Hub proxy（registry mirror）
