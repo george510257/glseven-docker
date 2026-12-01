@@ -144,32 +144,3 @@ services:
         ipv4_address: 172.18.1.7
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
-
-  etcd:
-    # v3.7.1 已发布（2026-07）但仅 2 个月，选 3.6 成熟维护线保障 APISIX 互操作（沿 nginx stable 先例）。
-    # 供 APISIX（platform 域）与 Prometheus 使用：跨 compose project 不写 depends_on，
-    # 由 BASE 批次先于 DEFERRED 启动时序 + APISIX 启动重试 + restart: always 兜底。
-    # 宿主访问经 nginx（portal）stream 2379 透传（开发环境全量代理，用户明示决策，见规格 §4.3）。
-    # etcd 默认无认证，安全边界=glseven 容器网络；2380 peer 端口保持内网。
-    extends: *healthy
-    image: quay.io/coreos/etcd:v3.6.14
-    container_name: etcd
-    hostname: etcd
-    command:
-      - etcd
-      - --name=etcd
-      - --data-dir=/etcd-data
-      - --listen-client-urls=http://0.0.0.0:2379
-      - --advertise-client-urls=http://etcd:2379
-      - --listen-peer-urls=http://0.0.0.0:2380
-      - --initial-advertise-peer-urls=http://etcd:2380
-      - --initial-cluster=etcd=http://etcd:2380
-      - --initial-cluster-state=new
-    volumes:
-      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/etcd/data:/etcd-data
-    networks:
-      glseven:
-        ipv4_address: 172.18.1.8
-    healthcheck:
-      # 镜像内无 shell（Task 1 实测），必须用 exec 形式而非 CMD-SHELL。
-      test: ["CMD", "etcdctl", "endpoint", "health", "--endpoints=http://127.0.0.1:2379"]

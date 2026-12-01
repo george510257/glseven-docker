@@ -20,16 +20,6 @@ scrape_configs:
     static_configs:
       - targets: [ "nacos:8080" ]
 
-  - job_name: "apisix"
-    # prometheus 插件导出地址（apisix/conf/config.yaml 中 export_addr 0.0.0.0:9091）。
-    metrics_path: "/apisix/prometheus/metrics"
-    static_configs:
-      - targets: [ "apisix:9091" ]
-
-  - job_name: "etcd"
-    static_configs:
-      - targets: [ "etcd:2379" ]
-
   - job_name: "keycloak"
     # KC_HEALTH_ENABLED/KC_METRICS_ENABLED=true 开启的 9000 管理端口（未对宿主机映射）。
     metrics_path: "/metrics"
@@ -99,7 +89,6 @@ scrape_configs:
           - mongo:27017
           - kafka:9092
           - openldap:389
-          - etcd:2379
     relabel_configs:
       - source_labels: [ __address__ ]
         target_label: __param_target

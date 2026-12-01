@@ -80,23 +80,3 @@ services:
     networks:
       glseven:
         ipv4_address: 172.18.4.4
-
-  apisix:
-    # 独立网关组件：数据面 + Admin API 就绪，路由留空由微服务开发自行配置。
-    # etcd 在 infra 域：跨 compose project 不写 depends_on（已知坑），由批次时序 + 启动重试 + restart 兜底。
-    # Dashboard 内置于 3.6+ 镜像（独立 dashboard 项目已退役）：经 Admin API 端口的 /ui/ 路径访问
-    # （portal 9180 反代直达，输入 X-API-KEY 鉴权，键见 apisix/conf/config.yaml）；9443(TLS) 暂不开放（YAGNI）。
-    extends: *healthy
-    image: apache/apisix:3.18.0-debian
-    container_name: apisix
-    hostname: apisix
-    environment:
-      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:-7705a28bc106c39a9e959427f9351c51}
-    volumes:
-      - ./apisix/conf/config.yaml:/usr/local/apisix/conf/config.yaml:ro
-    networks:
-      glseven:
-        ipv4_address: 172.18.4.5
-    healthcheck:
-      # 镜像内无 curl/wget（Task 1 实测），改用 bash /dev/tcp 对数据面 9080 做 TCP 存活探测。
-      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9080' || exit 1"]
