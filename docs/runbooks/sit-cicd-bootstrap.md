@@ -14,7 +14,7 @@ sudo bash startup.sh --profile sit
 docker inspect -f '{{.State.Health.Status}}' gitlab    # 期望 healthy（首次 5-10 分钟）
 ```
 
-`startup.sh` 只在 `sit` 档案启动 devops 域；`local` 档案不会启动 GitLab。
+`startup.sh` 把 GitLab/Runner 放在 `platform` 域，仅 `sit` 档案启动（`PLATFORM_SIT_ONLY_SERVICES` 启动清单排除）；`local` 档案不会启动 GitLab。
 
 ### 1.2 初始 root 密码
 
@@ -47,7 +47,7 @@ concurrent = 1
     image = "docker:29.10.0-cli"
     network_mode = "glseven"
     pull_policy = ["if-not-present"]
-    extra_hosts = ["gitlab.glseven.local:172.18.7.1"]
+    extra_hosts = ["gitlab.glseven.local:172.18.6.1"]
     volumes = [
       "/var/run/docker.sock:/var/run/docker.sock",
       "/vol1/1000/glseven-docker:/vol1/1000/glseven-docker",
@@ -63,7 +63,7 @@ concurrent = 1
 ```bash
 docker restart gitlab-runner
 docker exec gitlab-runner gitlab-runner list
-docker run --rm --network glseven --add-host gitlab.glseven.local:172.18.7.1 \
+docker run --rm --network glseven --add-host gitlab.glseven.local:172.18.6.1 \
   curlimages/curl:8.23.0 -sS -o /dev/null -w '%{http_code}\n' \
   http://gitlab.glseven.local:8080/-/readiness    # 期望 200
 ```
@@ -130,7 +130,7 @@ git -C /vol1/1000/glseven-docker cat-file -t <version>   # 期望 tag
 
 ## 2. 日常运维
 
-- **部署**：push `develop` 自动执行 `deploy:sit`；改动 `devops/docker-compose.yml` 时该作业被跳过（`when: never`），必须宿主手工执行（CI 部署会重启 GitLab 本体并中断作业）：
+- **部署**：push `develop` 自动执行 `deploy:sit`；改动 `platform/docker-compose.yml` 时该作业被跳过（`when: never`），必须宿主手工执行（CI 部署会重启 GitLab 本体并中断作业）：
 
   ```bash
   cd /vol1/1000/glseven-docker
@@ -157,11 +157,11 @@ sudo tar -czf /vol1/backup/gitlab-config-$(date +%F).tar.gz \
 
 | 现象 | 处理 |
 |---|---|
-| 作业 checkout 失败 / `Could not resolve host: gitlab.glseven.local` | 检查 runner `config.toml` 的 `extra_hosts`；用 `docker run --rm --network glseven --add-host gitlab.glseven.local:172.18.7.1 curlimages/curl:8.23.0 -sS -o /dev/null -w '%{http_code}\n' http://gitlab.glseven.local:8080/-/readiness` 验证（期望 200） |
+| 作业 checkout 失败 / `Could not resolve host: gitlab.glseven.local` | 检查 runner `config.toml` 的 `extra_hosts`；用 `docker run --rm --network glseven --add-host gitlab.glseven.local:172.18.6.1 curlimages/curl:8.23.0 -sS -o /dev/null -w '%{http_code}\n' http://gitlab.glseven.local:8080/-/readiness` 验证（期望 200） |
 | 部署后容器挂载为空或全量重建 | 检查 runner volume 是否按宿主原路径挂载（不得挂到 `/deploy`） |
 | `dubious ownership` | 部署脚本会 `chown -R 1000:1000 /vol1/1000/glseven-docker`；手工操作前确认属主 |
 | smoke 报 unhealthy | `docker ps`、`docker logs <容器>`；先修服务再重跑 `deploy:sit` |
-| GitLab 502（本机 local） | 预期行为：devops 仅 sit 启动 |
+| GitLab 502（本机 local） | 预期行为：GitLab/Runner 仅 sit 启动 |
 | 内存吃紧 / swap 增长 | 降 JVM 堆、调低 fnOS 自带 ES 堆或加内存；保持 runner 并发 1 |
 | Runner offline | `docker logs gitlab-runner`，确认 token、`url = http://gitlab:8080` 与网络 `glseven` |
 

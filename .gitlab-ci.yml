@@ -36,7 +36,7 @@ deploy:sit:
     # devops 本体变更会重启 GitLab/Runner 并中断作业，必须宿主手工部署
     - if: '$CI_COMMIT_BRANCH == "develop"'
       changes:
-        - devops/docker-compose.yml
+        - platform/docker-compose.yml
       when: never
     - if: '$CI_COMMIT_BRANCH == "develop"'
       when: on_success

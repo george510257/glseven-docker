@@ -23,7 +23,7 @@ done
 [ -f "$ROOT/.gitlab-ci.yml" ] || fail "缺少 .gitlab-ci.yml"
 grep -q 'deploy:sit' "$ROOT/.gitlab-ci.yml" || fail "缺少 deploy:sit 作业"
 grep -q 'deploy:sit:rollback' "$ROOT/.gitlab-ci.yml" || fail "缺少回滚作业"
-grep -q 'devops/docker-compose.yml' "$ROOT/.gitlab-ci.yml" || fail "缺少 devops changes 规则"
+grep -q 'platform/docker-compose.yml' "$ROOT/.gitlab-ci.yml" || fail "缺少 platform changes 规则"
 grep -q 'when: never' "$ROOT/.gitlab-ci.yml" || fail "devops 变更必须 when: never"
 
 grep -Fq -- '--filter network=glseven' "$ROOT/ci/smoke-test.sh" ||

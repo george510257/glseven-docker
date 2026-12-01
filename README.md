@@ -1,6 +1,6 @@
 # glseven-docker
 
-面向开发环境的微服务基础设施 Docker Compose 编排：7 个职能域、29 个容器（nginx 门户 + 28 个后端服务），统一运行在外部网络 `glseven`（172.18.0.0/16），一键起停、固定 IP、数据落盘宿主目录。
+面向开发环境的微服务基础设施 Docker Compose 编排：6 个职能域、29 个容器（nginx 门户 + 28 个后端服务），统一运行在外部网络 `glseven`（172.18.0.0/16），一键起停、固定 IP、数据落盘宿主目录。
 
 ## 快速开始
 
@@ -34,16 +34,15 @@ bash shutdown.sh
 
 修改当前档案的 `REDIS_PASSWORD` 后需同时重建 redis 与 moontv：重新执行 `bash startup.sh`（沿用上次档案）即可。
 
-## 七域结构与启动时序
+## 六域结构与启动时序
 
 | 域（包） | 服务（容器内固定 IP 末位） | IP 段 | 启动批次 |
 |---|---|---|---|
 | infra | mysql .1、redis .2、mongo .3、rabbitmq .4、kafka .5 | 172.18.1.x | BASE |
 | observability | prometheus .1、grafana .2、elk .3、filebeat .4、node-exporter .5、cadvisor .6、mysqld-exporter .7、redis-exporter .8、mongodb-exporter .9、blackbox-exporter .10 | 172.18.2.x | BASE |
 | security | openldap .1、php-ldap-admin .2、keycloak .3 | 172.18.3.x | DEFERRED |
-| platform | nacos .1、xxl-job-admin .2、nexus3 .3、portainer .4、adminer .5、mongo-express .6 | 172.18.4.x | DEFERRED |
+| platform | nacos .1、xxl-job-admin .2、nexus3 .3、portainer .4、adminer .5、mongo-express .6、gitlab .7、gitlab-runner .8（后两个仅 sit） | 172.18.4.x | DEFERRED |
 | apps | moontv .1、iptv .2 | 172.18.5.x | DEFERRED |
-| devops | gitlab .1、gitlab-runner .2 | 172.18.7.x | DEVOPS（仅 sit） |
 | portal | nginx .1 | 172.18.6.x | PORTAL |
 
 每个域一个目录：compose 为 `<域>/docker-compose.yml`，该域服务 env 在 `<域>/env/`，配置目录与 compose 同包。
@@ -98,9 +97,9 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 
 仅容器网络内（未代理）：keycloak 管理端口 9000、filebeat 指标 5066、exporter 端口 9100 / 8080 / 9104 / 9121 / 9216 / 9115（node / cAdvisor / MySQL / Redis / Mongo / blackbox）；filebeat 与 exporter 均仅容器网络内，无用户界面，三类同步点检查中整体豁免。kafka PLAINTEXT 9092 虽经 stream 透传宿主，但 advertised 裸名 `kafka:9092` 宿主不可解析，协议层对宿主不可用，Kafka 客户端一律走 29092（见下方「Kafka 双 listener」）。
 
-## sit CI/CD 平台（devops 域）
+## sit CI/CD 平台（platform 域，仅 sit）
 
-`devops/docker-compose.yml` 承载 GitLab CE 与 GitLab Runner，仅在 `--profile sit` 时启动（`common/compose-list.sh` 的 `profile_includes_devops` 门控），本机 `local` 不启动；本机访问 `gitlab.glseven.local:8080` 返回 502 属预期。流水线定义在 `.gitlab-ci.yml`：`develop` 推送自动部署 sit（改动 `devops/docker-compose.yml` 时跳过，需宿主手工部署），`main` 推送创建 tag 与 Release，回滚用手动 `deploy:sit:rollback` 作业。首次引导、备份与排障见 `docs/runbooks/sit-cicd-bootstrap.md`。
+`platform/docker-compose.yml` 承载 GitLab CE 与 GitLab Runner（与 Nexus 同属代码/制品仓库），仅在 `--profile sit` 时启动：`startup.sh` 的启动清单从 `config --services` 中排除 `PLATFORM_SIT_ONLY_SERVICES`，local 档案不启动；本机访问 `gitlab.glseven.local:8080` 返回 502 属预期。流水线定义在 `.gitlab-ci.yml`：`develop` 推送自动部署 sit（改动 `platform/docker-compose.yml` 时跳过，需宿主手工部署），`main` 推送创建 tag 与 Release，回滚用手动 `deploy:sit:rollback` 作业。首次引导、备份与排障见 `docs/runbooks/sit-cicd-bootstrap.md`。
 
 ## 配置约定
 
@@ -216,7 +215,7 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 | 凭据 | 位置 |
 |---|---|
 | grafana client secret | `security/keycloak/import/glseven-realm.json` + `observability/grafana/conf/config/grafana.ini` |
-| gitlab client secret | realm JSON + `devops/docker-compose.yml` |
+| gitlab client secret | realm JSON + `platform/docker-compose.yml` |
 | portainer client secret | realm JSON + Portainer UI |
 | LDAP bind（`cn=admin`） | `security/env/openldap.env` + realm JSON `bindCredential` + `security/env/phpldapadmin.env` |
 | Keycloak bootstrap admin | `security/env/keycloak.env`（仅首次初始化生效） |
@@ -256,8 +255,8 @@ IP 变化会使容器全量重建；数据卷按 `DOCKER_VOLUME` 子目录绑定
 |---|---|---|---|---|
 | rabbitmq | 172.18.1.6 → 172.18.1.4 | | adminer | 172.18.1.5 → 172.18.4.5 |
 | kafka | 172.18.1.7 → 172.18.1.5 | | mongo-express | 172.18.1.4 → 172.18.4.6 |
-| moontv | 172.18.5.3 → 172.18.5.1 | | | |
-| iptv | 172.18.5.4 → 172.18.5.2 | | | |
+| moontv | 172.18.5.3 → 172.18.5.1 | | gitlab | 172.18.7.1 → 172.18.4.7（仅 sit） |
+| iptv | 172.18.5.4 → 172.18.5.2 | | gitlab-runner | 172.18.7.2 → 172.18.4.8（仅 sit） |
 
 已下线：ollama、open-webui、apisix、etcd。升级前建议先 `bash shutdown.sh`，再 `bash startup.sh`：启动前置清理会按旧 compose project 标签删除被搬走/退役的容器，避免同名或同 IP 冲突。
 
@@ -375,5 +374,5 @@ BACKUP_DIR=/path KEEP_BACKUPS=14 bash backup.sh --profile sit   # 覆盖目录/�
 - **Portainer 初始化**：创建 admin 前需从容器日志取 Setup token（`docker logs portainer 2>&1 | grep setup_token`，每次重启会刷新）；且 5 分钟未完成初始化会自动锁定（页面不可操作），需 `docker restart portainer` 后用新 token 重来。初始化请求经 nginx 时需保留原始 Host 头（已在 snippets/proxy.conf 用 `$http_host` 配置）。
 - **phpLDAPadmin 登录**：登录者必须是目录内真实条目，而 osixia/openldap 只把 `cn=admin` 设为 olcRootDN（DB 级 bind 凭据，无目录条目），因此仓库附 `security/openldap/bootstrap/admin-entry.ldif`（含 `uid=admin`），首次初始化卷后需导入一次（命令见该文件头注释），导入后 USER ID 填 `admin` 登录（bind 实际走 olcRootDN，具全权）。登录后若见一次 500 页，刷新即可（登录表单闪存残留，一次性）。另：PLA 检索用户需绑定搜索账号（默认 ACL 拒匿名读），见 `security/env/phpldapadmin.env`。
 - **Registry :5000**：端口绑定主体是 nginx（portal），但 macOS 上该端口仍可能被 AirPlay Receiver（ControlCenter 进程）占用导致容器启动报 `port is already allocated`，需在系统设置关闭 AirPlay Receiver（全栈唯一需宿主侧配合的端口）。
-- **GitLab/Runner（devops 域）**：仅 `sit` 档案启动（`profile_includes_devops` 门控）；本机 `local` 访问 `gitlab.glseven.local:8080` 返回 502 属预期。GitLab 常驻约 3–3.5 GiB，legion 可用内存约 6 GiB 时需限制构建并发（runner `concurrent = 1`）。
+- **GitLab/Runner（platform 域，仅 sit）**：仅 `sit` 档案启动（`PLATFORM_SIT_ONLY_SERVICES` 启动清单门控）；本机 `local` 访问 `gitlab.glseven.local:8080` 返回 502 属预期。GitLab 常驻约 3–3.5 GiB，legion 可用内存约 6 GiB 时需限制构建并发（runner `concurrent = 1`）。
 - **filebeat 挂 docker.sock**：以 `user: root` 运行并只读挂载 `/var/run/docker.sock` 与 `/var/lib/docker/containers`（采集容器日志所需）。Docker Desktop（macOS/Windows）下这些路径由 VM 侧提供，通常可直接工作；若日志采集为空，先 `docker logs filebeat` 看是否为 socket 路径差异。该容器的 docker.sock 是**只读**挂载，不具备改写宿主 Docker 状态的能力。

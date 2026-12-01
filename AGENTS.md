@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This is a Docker Compose infrastructure repository, not an application codebase. The seven domain packages are the primary modules: `infra/docker-compose.yml`, `observability/docker-compose.yml`, `security/docker-compose.yml`, `platform/docker-compose.yml`, `apps/docker-compose.yml`, `devops/docker-compose.yml` (GitLab + Runner, only started by the `sit` profile), and `portal/docker-compose.yml`. Service settings live in `<domain>/env/<service>.env`; deployment logic lives in `startup.sh`, `shutdown.sh`, and `common/`. Portal routing is under `portal/conf/conf.d` (HTTP) and `portal/conf/stream-conf.d` (TCP). Component-specific configuration, MySQL initialization SQL, assets, and design documents are under their matching service directories and `docs/`.
+This is a Docker Compose infrastructure repository, not an application codebase. The six domain packages are the primary modules: `infra/docker-compose.yml`, `observability/docker-compose.yml`, `security/docker-compose.yml`, `platform/docker-compose.yml` (includes GitLab + Runner, started only under the `sit` profile), `apps/docker-compose.yml`, and `portal/docker-compose.yml`. Service settings live in `<domain>/env/<service>.env`; deployment logic lives in `startup.sh`, `shutdown.sh`, and `common/`. Portal routing is under `portal/conf/conf.d` (HTTP) and `portal/conf/stream-conf.d` (TCP). Component-specific configuration, MySQL initialization SQL, assets, and design documents are under their matching service directories and `docs/`.
 
 ## Build, Test, and Development Commands
 
@@ -17,7 +17,7 @@ bash ci/scripts/test-env-config.sh
 bash ci/scripts/test-compose-style.sh
 ```
 
-`startup.sh` runs preflight checks, creates volumes and the `glseven` network, then starts domains in batches. `shutdown.sh` stops them in reverse order. The `devops` domain is profile-gated: only `--profile sit` starts GitLab and its runner. The two validation commands check Compose syntax and cross-file portal consistency. There is no application build or unit-test suite.
+`startup.sh` runs preflight checks, creates volumes and the `glseven` network, then starts domains in batches. `shutdown.sh` stops them in reverse order. GitLab and its runner are part of `platform/docker-compose.yml` but sit-only: `startup.sh` excludes `PLATFORM_SIT_ONLY_SERVICES` unless `--profile sit`. The two validation commands check Compose syntax and cross-file portal consistency. There is no application build or unit-test suite.
 
 ## Coding Style & Naming Conventions
 
@@ -38,4 +38,4 @@ Follow Conventional Commits with Chinese descriptions, as in `fix(security): ...
 
 ## Security & Configuration Tips
 
-Keep real credentials out of tracked files. Profile files (`.env.local` / `.env.sit`) are ignored and hold per-machine values such as `PORT_BIND_IP`, `DOCKER_VOLUME`, `KAFKA_EXTERNAL_HOST`, `REDIS_PASSWORD`, `GRAFANA_ADMIN_PASSWORD`, `APISIX_ADMIN_KEY`, `XXL_JOB_ACCESS_TOKEN`, and `KEYCLOAK_ADMIN_PASSWORD`; only `*.example` templates are tracked. Treat `<domain>/env/*` defaults as development-only and preserve their production warnings. Do not reuse this isolated development exposure model, especially etcd, in production.
+Keep real credentials out of tracked files. Profile files (`.env.local` / `.env.sit`) are ignored and hold per-machine values such as `PORT_BIND_IP`, `DOCKER_VOLUME`, `KAFKA_EXTERNAL_HOST`, `REDIS_PASSWORD`, `GRAFANA_ADMIN_PASSWORD`, `XXL_JOB_ACCESS_TOKEN`, and `KEYCLOAK_ADMIN_PASSWORD`; only `*.example` templates are tracked. Treat `<domain>/env/*` defaults as development-only and preserve their production warnings. Do not reuse this isolated development exposure model in production.

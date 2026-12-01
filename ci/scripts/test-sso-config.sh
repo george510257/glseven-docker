@@ -10,7 +10,7 @@ pass() { printf 'ok: %s\n' "$*"; }
 REALM="$ROOT/security/keycloak/import/glseven-realm.json"
 LDIF="$ROOT/security/openldap/bootstrap/10-base-structure.ldif"
 GRAFANA_INI="$ROOT/observability/grafana/conf/config/grafana.ini"
-GITLAB_COMPOSE="$ROOT/devops/docker-compose.yml"
+GITLAB_COMPOSE="$ROOT/platform/docker-compose.yml"
 KEYCLOAK_COMPOSE="$ROOT/security/docker-compose.yml"
 RABBIT_COMPOSE="$ROOT/infra/docker-compose.yml"
 RABBIT_PLUGINS="$ROOT/infra/rabbitmq/enabled_plugins"

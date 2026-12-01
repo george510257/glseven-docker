@@ -6,22 +6,24 @@ source "$ROOT/common/compose-list.sh"
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
-[ "${COMPOSE_FILES_DEVOPS[*]}" = "devops" ] || fail "COMPOSE_FILES_DEVOPS 应为 (devops)"
-
-( PROFILE=sit; profile_includes_devops ) || fail "sit 档案必须包含 devops"
-( PROFILE=local; profile_includes_devops ) && fail "local 档案不得包含 devops"
-( PROFILE=''; profile_includes_devops ) && fail "未选档案不得包含 devops"
-( unset PROFILE; profile_includes_devops ) && fail "PROFILE 未设置不得包含 devops"
-
-grep -q 'profile_includes_devops' "$ROOT/startup.sh" || fail "startup.sh 未使用门控函数"
+# sit 门控：排除名单是唯一数据源，startup 用 config --services 动态求差集
+[ "${PLATFORM_SIT_ONLY_SERVICES[*]}" = "gitlab gitlab-runner" ] ||
+  fail "PLATFORM_SIT_ONLY_SERVICES 应为 (gitlab gitlab-runner)"
+( PROFILE=sit; profile_includes_devops ) || fail "sit 档案必须包含 GitLab"
+( PROFILE=local; profile_includes_devops ) && fail "local 档案不得包含 GitLab"
+( PROFILE=''; profile_includes_devops ) && fail "未选档案不得包含 GitLab"
+( unset PROFILE; profile_includes_devops ) && fail "PROFILE 未设置不得包含 GitLab"
+grep -q 'PLATFORM_SIT_ONLY_SERVICES' "$ROOT/startup.sh" || fail "startup.sh 未使用排除名单"
+grep -q 'config --services' "$ROOT/startup.sh" || fail "startup.sh 未动态求服务清单"
+grep -q 'rm -sf' "$ROOT/startup.sh" || fail "startup.sh 未清理 sit 残留"
+! grep -q '^    profiles:' "$ROOT/platform/docker-compose.yml" ||
+  fail "platform compose 不应使用 compose profiles"
 
 build_shutdown_groups
-[ "${SHUTDOWN_GROUPS[*]}" = "infra observability security platform apps devops portal" ] ||
-  fail "shutdown 顺序必须无条件包含 devops"
+[ "${SHUTDOWN_GROUPS[*]}" = "infra observability security platform apps portal" ] ||
+  fail "shutdown 顺序必须覆盖 6 个域"
 grep -q -- '--remove-orphans' "$ROOT/shutdown.sh" ||
   fail "shutdown.sh 必须清理孤儿容器"
-grep -q 'ps -aq' "$ROOT/startup.sh" ||
-  fail "startup.sh 必须检测并停止残留 devops"
 grep -q 'network_removed' "$ROOT/shutdown.sh" ||
   fail "shutdown.sh 必须记录网络移除结果"
 grep -q '网络 glseven 保留' "$ROOT/shutdown.sh" ||

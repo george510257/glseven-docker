@@ -66,6 +66,7 @@ compose() {
 start_compose_group() {
   local group="$1"
   local -a services=()
+  local svc
 
   if [[ "$group" == "observability" ]] &&
     is_apple_silicon "$(uname -s)" "$(uname -m)"; then
@@ -75,7 +76,19 @@ start_compose_group() {
     services=("${COMPOSE_SERVICES_OBSERVABILITY_APPLE_SILICON[@]}")
   fi
 
-  compose -f "${group}/docker-compose.yml" up -d "${services[@]}"
+  # platform 域含 sit-only 服务（GitLab/Runner）：local 先清残留，再启动其余服务。
+  if [[ "$group" == "platform" ]] && ! profile_includes_devops; then
+    echo "Skipping sit-only services (${PLATFORM_SIT_ONLY_SERVICES[*]})..."
+    compose -f "${group}/docker-compose.yml" rm -sf "${PLATFORM_SIT_ONLY_SERVICES[@]}" >/dev/null 2>&1 || true
+    while IFS= read -r svc; do
+      case " ${PLATFORM_SIT_ONLY_SERVICES[*]} " in
+        *" $svc "*) ;;
+        *) services+=("$svc") ;;
+      esac
+    done < <(compose -f "${group}/docker-compose.yml" config --services)
+  fi
+
+  compose -f "${group}/docker-compose.yml" up -d --remove-orphans "${services[@]}"
 }
 
 # 部署前置自愈与预检（幂等）：目录权限 / .env / vm.max_map_count / 孤儿网桥 / registry 镜像（ghcr+quay）/ 端口占用 / 日志轮转
@@ -187,22 +200,6 @@ for group in "${COMPOSE_FILES_DEFERRED[@]}"; do
   start_compose_group "$group" || { echo "Error: ${group} services failed to start"; exit 1; }
   echo "✓ ${group} services started"
 done
-
-# 启动 sit 专用的 CI/CD 平台（GitLab + Runner）
-if profile_includes_devops; then
-  echo "Starting devops services..."
-  for group in "${COMPOSE_FILES_DEVOPS[@]}"; do
-    start_compose_group "$group" || { echo "Error: ${group} services failed to start"; exit 1; }
-    echo "✓ ${group} services started"
-  done
-else
-  echo "Skipping devops services (profile: $PROFILE)"
-  if [ -n "$(compose -f devops/docker-compose.yml ps -aq 2>/dev/null)" ]; then
-    echo "Stopping devops services left over from another profile..."
-    compose -f devops/docker-compose.yml down -t 60 --remove-orphans ||
-      echo "WARN: failed to stop devops services, continuing..."
-  fi
-fi
 
 # 启动导航门户（最后一批）
 echo "Starting portal..."

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 本仓库是什么
 
-纯配置编排仓库：7 个职能域、29 个容器（nginx 门户 + 28 个后端服务；devops 域仅 sit 档案启动），共用外部网络 `glseven`（172.18.0.0/16），数据绑定宿主目录。没有应用代码，也没有构建步骤。
+纯配置编排仓库：6 个职能域、29 个容器（nginx 门户 + 28 个后端服务；GitLab/Runner 仅 sit 档案启动），共用外部网络 `glseven`（172.18.0.0/16），数据绑定宿主目录。没有应用代码，也没有构建步骤。
 
 改动几乎只落在 `<域>/docker-compose.yml`、`<域>/env/*.env`、`portal/conf/**`、`.gitlab-ci.yml`、`ci/**` 和各组件自身配置文件上。「测试」由三类组成：Compose 静态渲染、Bash 脚本测试、起环境后的实时探测。CI 跑前两类，因此本地提交前应执行同一组命令。
 
@@ -21,7 +21,7 @@ bash shutdown.sh                           # 沿用上次档案；也可 --profi
 bash backup.sh --profile sit               # 备份 MySQL/Mongo/GitLab config，保留 7 份
 ```
 
-单域操作（七个 compose 文件都声明 `networks.glseven.external: true`，网络必须先存在；devops 仅 sit 启动）：
+单域操作（六个 compose 文件都声明 `networks.glseven.external: true`，网络必须先存在；GitLab/Runner 仅 sit 启动）：
 
 ```bash
 docker network create --driver=bridge --subnet=172.18.0.0/16 glseven
@@ -57,11 +57,11 @@ curl -I http://<容器名>.glseven.local:<原生端口>
 
 ## 架构要点
 
-**分层 Compose，不写跨 project 依赖。** 七个域包（`infra/`、`observability/`、`security/`、`platform/`、`apps/`、`devops/`、`portal/`）一域一个，compose 为 `<域>/docker-compose.yml`，各自是独立 Compose project，共用外部网络 `glseven`，每域占 `172.18.<域号>.x`。`depends_on` 只在单个文件内有效；跨域依赖被刻意省略，改由批次时序 + `restart: always` 兜底。
+**分层 Compose，不写跨 project 依赖。** 六个域包（`infra/`、`observability/`、`security/`、`platform/`、`apps/`、`portal/`）一域一个，compose 为 `<域>/docker-compose.yml`，各自是独立 Compose project，共用外部网络 `glseven`，每域占 `172.18.<域号>.x`。`depends_on` 只在单个文件内有效；跨域依赖被刻意省略，改由批次时序 + `restart: always` 兜底。
 
 **`common/base-service.yml` 是服务公共字段的唯一数据源。** 三层模板：`service-base`（`restart`）、`service-common`（+ `common.env`）、`service-healthy`（+ 标准 healthcheck 时间参数）。各域 compose 用 `x-` 锚点引用，服务里只写 `extends: *healthy`（无探针用 `*base`/`*common`）。`extends` 的映射字段（`environment`、`healthcheck`）按 key 合并；`env_file` 列表拼接，base 的相对路径会自动重定位。改公共字段只改这里，最终配置用 `docker compose config` 查看。
 
-**`common/compose-list.sh` 是启动顺序的唯一数据源。** 它定义 `COMPOSE_FILES_BASE` / `_DEFERRED` / `_PORTAL` 与 Apple Silicon 的 observability 子集，`startup.sh`、`shutdown.sh` 共同消费。新增域只改这一个文件。时序：BASE（infra + observability）→ 等 MySQL healthy（120s 超时）→ DEFERRED（security + platform + apps）→ DEVOPS（仅 sit）→ PORTAL。
+**`common/compose-list.sh` 是启动顺序的唯一数据源。** 它定义 `COMPOSE_FILES_BASE` / `_DEFERRED` / `_PORTAL`、`PLATFORM_SIT_ONLY_SERVICES` 与 Apple Silicon 的 observability 子集，`startup.sh`、`shutdown.sh` 共同消费。新增域只改这一个文件。时序：BASE（infra + observability）→ 等 MySQL healthy（120s 超时）→ DEFERRED（security + platform + apps）→ PORTAL。platform 在 local 启动时用 `config --services` 减去 `PLATFORM_SIT_ONLY_SERVICES`，不用 compose profiles。
 
 **nginx（portal）是唯一持有宿主端口的容器。** 发布 24 个端口 = 8080 共享入口（门户 + GitLab + 6 个原生服务）+ 8 个原生 HTTP 监听 + 15 条 stream 透明转发；其余 28 个服务 `ports:` 一律为空；宿主绑定地址由 profile 的 `PORT_BIND_IP` 控制（local 默认 `127.0.0.1`，sit 默认 `0.0.0.0`）。配置按容器拆分：HTTP vhost 在 `portal/conf/conf.d/<容器名>.conf`（每个有 HTTP 入口的容器一个，另有 `00-default-catchall.conf` 处理裸 IP 与共享端口兜底，`00-` 前缀不可去掉），TCP 在 `portal/conf/stream-conf.d/<容器名>.conf`（11 个文件覆盖 15 条 stream）。核心规则：**nginx 监听端口 = 容器原生端口**，客户端连接串零改动；门户与 GitLab 因 fnOS 占用 80，例外统一用 8080。
 
@@ -81,7 +81,7 @@ curl -I http://<容器名>.glseven.local:<原生端口>
 
 ## CI 与发布
 
-- `.gitlab-ci.yml`：MR 与分支推送跑 `validate`（shell 语法、`ci/scripts/test-*.sh` 全量、`compose config --env-file .env.local`、`check-consistency --strict`、改动行空白检查）；push `develop` 自动 `deploy:sit`（改动 `devops/docker-compose.yml` 时跳过，需宿主手工部署）；手动 `deploy:sit:rollback` 回滚。
+- `.gitlab-ci.yml`：MR 与分支推送跑 `validate`（shell 语法、`ci/scripts/test-*.sh` 全量、`compose config --env-file .env.local`、`check-consistency --strict`、改动行空白检查）；push `develop` 自动 `deploy:sit`（改动 `platform/docker-compose.yml` 时跳过，需宿主手工部署）；手动 `deploy:sit:rollback` 回滚。
 - `release` 作业在 push `main` 时由 `ci/scripts/next-version.sh` 按 Conventional Commits 计算版本，用 Tags API 创建 annotated tag 与中文 GitLab Release（notes 由 `release-notes.sh --provider gitlab` 生成）。GitHub 仓库仅作 push mirror，Actions 已下线。
 - **提交类型直接决定发不发版**：`feat` → minor；`fix` / `perf` / `refactor` → patch；`<type>!:` 或正文 `BREAKING CHANGE:` → major；`docs` / `chore` / `ci` / `test` 等不触发发布。版本计算用 `git log --no-merges`：合并提交本身不计，但被合并分支上的提交计入。
 - 分支模型：`develop` 集成，`main` 发布；PR 通常指向 `develop`。提交信息用中文 + conventional 前缀；PR 描述写清影响服务、可见变化和已做验证。

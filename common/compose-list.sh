@@ -1,17 +1,19 @@
 #!/bin/bash
 # Compose 文件清单（唯一数据源）：
-# - BASE：基础设施服务（infra：数据/消息/etcd；observability：监控栈），第一批启动。
+# - BASE：基础设施服务（infra：数据/消息；observability：监控栈），第一批启动。
 # - DEFERRED：依赖 MySQL 就绪后再启动（security:keycloak、platform:nacos/xxl-job-admin 需要 MySQL 完成初始化；
 #   apps 无 MySQL 依赖，随 DEFERRED 保持与旧批次一致）。
 # - PORTAL：nginx 导航门户，最后启动（导航的目标服务先就绪）。
 # 关闭时按启动顺序（BASE + DEFERRED + PORTAL）的逆序执行。
+# GitLab/Runner 已并入 platform（与 Nexus 同属代码/制品仓库），仅 sit 档案启动，
+# 由 startup.sh 的启动清单排除，不使用 compose profiles。
 
 COMPOSE_FILES_BASE=(infra observability)
 COMPOSE_FILES_DEFERRED=(security platform apps)
-# DEVOPS：sit 专用的 CI/CD 平台（GitLab + Runner），在 DEFERRED 之后、PORTAL 之前启动；
-# local 档案不启动（GitLab 重，本机无需）。
-COMPOSE_FILES_DEVOPS=(devops)
 COMPOSE_FILES_PORTAL=(portal)
+
+# platform 域中仅 sit 启动的服务：local 档案启动 platform 时从 config --services 里排除。
+PLATFORM_SIT_ONLY_SERVICES=(gitlab gitlab-runner)
 
 profile_includes_devops() {
   [ "${PROFILE:-}" = "sit" ]
@@ -24,13 +26,11 @@ is_apple_silicon() {
   [[ "${1:-}" == "Darwin" && "${2:-}" == "arm64" ]]
 }
 
-# 关闭顺序：BASE + DEFERRED + DEVOPS + PORTAL。DEVOPS 无条件加入：
-# 从 sit 切到 local 后仍可能残留 GitLab/Runner，跳过会占住 glseven 网络。
+# 关闭顺序：BASE + DEFERRED + PORTAL。
 build_shutdown_groups() {
   SHUTDOWN_GROUPS=(
     "${COMPOSE_FILES_BASE[@]}"
     "${COMPOSE_FILES_DEFERRED[@]}"
-    "${COMPOSE_FILES_DEVOPS[@]}"
     "${COMPOSE_FILES_PORTAL[@]}"
   )
 }
