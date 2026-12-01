@@ -45,6 +45,10 @@ grep -q 'kafka:9092' "$PROM" || fail "blackbox TCP 目标缺少 kafka"
 grep -q 'openldap:389' "$PROM" || fail "blackbox TCP 目标缺少 openldap"
 ! grep -q 'http://grafana:3000/api/health' "$PROM" || fail "blackbox 不应再探测 grafana（已有 job up）"
 ! grep -q 'http://prometheus:9090/-/healthy' "$PROM" || fail "blackbox 不应再探测 prometheus（已有 job up）"
+count_http=$(awk '/job_name: "blackbox-http"/{f=1;next} /job_name: /{f=0} f && /- http:\/\//{c++} END{print c+0}' "$PROM")
+[ "$count_http" -eq 8 ] || fail "blackbox HTTP 目标应为 8 个，实际 $count_http"
+count_tcp=$(awk '/job_name: "blackbox-tcp"/{f=1;next} /job_name: /{f=0} f && /^          - [a-z0-9-]+:[0-9]+/{c++} END{print c+0}' "$PROM")
+[ "$count_tcp" -eq 2 ] || fail "blackbox TCP 目标应为 2 个，实际 $count_tcp"
 grep -q 'rule_files:' "$PROM" || fail "Prometheus 缺少 rule_files"
 RULES="$ROOT/observability/prometheus/conf/rules/glseven.yml"
 [ -s "$RULES" ] || fail "缺少告警规则文件"

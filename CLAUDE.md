@@ -81,7 +81,7 @@ curl -I http://<容器名>.glseven.local:<原生端口>
 
 ## CI 与发布
 
-- `.gitlab-ci.yml`：MR 与分支推送跑 `validate`（shell 语法、`ci/scripts/test-*.sh` 全量、`compose config --env-file .env.local`、`check-consistency --strict`、改动行空白检查）；push `develop` 自动 `deploy:sit`（改动 `platform/docker-compose.yml` 时跳过，需宿主手工部署）；手动 `deploy:sit:rollback` 回滚。
+- `.gitlab-ci.yml`：MR 与分支推送跑 `validate`（shell 语法、`ci/scripts/test-*.sh` 全量、`compose config --env-file .env.local`、`check-consistency --strict`、改动行空白检查）；push `develop` 自动 `deploy:sit`（改动 `platform/docker-compose.yml`、`platform/gitlab/gitlab.rb` 或 `platform/env/gitlab.env` 时跳过，需宿主手工部署）；手动 `deploy:sit:rollback` 回滚。
 - `release` 作业在 push `main` 时由 `ci/scripts/next-version.sh` 按 Conventional Commits 计算版本，用 Tags API 创建 annotated tag 与中文 GitLab Release（notes 由 `release-notes.sh --provider gitlab` 生成）。GitHub 仓库仅作 push mirror，Actions 已下线。
 - **提交类型直接决定发不发版**：`feat` → minor；`fix` / `perf` / `refactor` → patch；`<type>!:` 或正文 `BREAKING CHANGE:` → major；`docs` / `chore` / `ci` / `test` 等不触发发布。版本计算用 `git log --no-merges`：合并提交本身不计，但被合并分支上的提交计入。
 - 分支模型：`develop` 集成，`main` 发布；PR 通常指向 `develop`。提交信息用中文 + conventional 前缀；PR 描述写清影响服务、可见变化和已做验证。

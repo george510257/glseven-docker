@@ -99,7 +99,7 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 
 ## sit CI/CD 平台（platform 域，仅 sit）
 
-`platform/docker-compose.yml` 承载 GitLab CE 与 GitLab Runner（与 Nexus 同属代码/制品仓库），仅在 `--profile sit` 时启动：`startup.sh` 的启动清单从 `config --services` 中排除 `PLATFORM_SIT_ONLY_SERVICES`，local 档案不启动；本机访问 `gitlab.glseven.local:8080` 返回 502 属预期。流水线定义在 `.gitlab-ci.yml`：`develop` 推送自动部署 sit（改动 `platform/docker-compose.yml` 时跳过，需宿主手工部署），`main` 推送创建 tag 与 Release，回滚用手动 `deploy:sit:rollback` 作业。首次引导、备份与排障见 `docs/runbooks/sit-cicd-bootstrap.md`。
+`platform/docker-compose.yml` 承载 GitLab CE 与 GitLab Runner（与 Nexus 同属代码/制品仓库），仅在 `--profile sit` 时启动：`startup.sh` 的启动清单从 `config --services` 中排除 `PLATFORM_SIT_ONLY_SERVICES`，local 档案不启动；本机访问 `gitlab.glseven.local:8080` 返回 502 属预期。流水线定义在 `.gitlab-ci.yml`：`develop` 推送自动部署 sit（改动 `platform/docker-compose.yml`、`platform/gitlab/gitlab.rb` 或 `platform/env/gitlab.env` 时跳过，需宿主手工部署），`main` 推送创建 tag 与 Release，回滚用手动 `deploy:sit:rollback` 作业。首次引导、备份与排障见 `docs/runbooks/sit-cicd-bootstrap.md`。
 
 ## 配置约定
 
@@ -258,7 +258,7 @@ IP 变化会使容器全量重建；数据卷按 `DOCKER_VOLUME` 子目录绑定
 | moontv | 172.18.5.3 → 172.18.5.1 | | gitlab | 172.18.7.1 → 172.18.4.7（仅 sit） |
 | iptv | 172.18.5.4 → 172.18.5.2 | | gitlab-runner | 172.18.7.2 → 172.18.4.8（仅 sit） |
 
-已下线：ollama、open-webui、apisix、etcd。升级前建议先 `bash shutdown.sh`，再 `bash startup.sh`：启动前置清理会按旧 compose project 标签删除被搬走/退役的容器，避免同名或同 IP 冲突。
+已下线：ollama、open-webui、apisix、etcd。升级前建议先 `bash shutdown.sh`，再 `bash startup.sh`：启动前置清理会按旧 compose project 标签删除被搬走/退役的容器，避免同名或同 IP 冲突。宿主不再使用的数据目录 `$DOCKER_VOLUME/{etcd,open-webui,ollama}` 可手工删除。runner 的 `config.toml` 需把 `extra_hosts` 改为 `gitlab.glseven.local:172.18.6.1` 并 `docker restart gitlab-runner`；若自动部署报“旧 devops project 的 GitLab”，说明尚未手工迁移，先按本节完成一次。
 
 ### 2026-09-21 审查修复的两项存量迁移（升级前必读）
 

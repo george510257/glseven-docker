@@ -59,6 +59,7 @@ concurrent = 1
 4. 重启并验证：
 
 > 从旧版本升级：`config.toml` 位于数据目录、不在仓库中，`url` 需手动改为 `http://gitlab:8080`，再执行 `docker restart gitlab-runner`；已有项目的 HTTP remote 同步改到 8080、SSH remote 改到 2222（旧端口已释放）；GitLab 需重建容器并等待首次 reconfigure（约数分钟）。
+> **2026-12 迁移额外一步**：存量 `$DOCKER_VOLUME/gitlab-runner/config/config.toml` 的 `extra_hosts` 若仍是 `gitlab.glseven.local:172.18.7.1`，必须改成 `gitlab.glseven.local:172.18.6.1` 再 `docker restart gitlab-runner`，否则作业容器解析到已不存在的旧 IP，checkout 失败。
 
 ```bash
 docker restart gitlab-runner

@@ -37,6 +37,16 @@ else
   run chown -R "$DEPLOY_UID:$DEPLOY_UID" "$DEPLOY_DIR"
 fi
 
+# 2026-12 迁移守卫：旧 devops project 的 GitLab 正在跑本作业。
+# 若未先手工迁移，startup.sh 的旧容器清理会删掉它并把流水线中途掐断。
+if [[ "$DRY_RUN" != "1" ]] && command -v docker >/dev/null 2>&1; then
+  legacy_project="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' gitlab 2>/dev/null || true)"
+  if [[ "$legacy_project" == "devops" ]]; then
+    echo "Error: 检测到旧 devops project 的 GitLab；请先在宿主完成 2026-12 手工迁移（见 README「2026-12 迁移动」与 runbook），再重试部署。" >&2
+    exit 1
+  fi
+fi
+
 run bash "$DEPLOY_DIR/startup.sh" --profile sit
 run docker exec nginx nginx -t
 run docker exec nginx nginx -s reload
