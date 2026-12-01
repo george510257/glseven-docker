@@ -63,7 +63,7 @@ curl -I http://<容器名>.glseven.local:<原生端口>
 
 **`common/compose-list.sh` 是启动顺序的唯一数据源。** 它定义 `COMPOSE_FILES_BASE` / `_DEFERRED` / `_PORTAL` 与 Apple Silicon 的 observability 子集，`startup.sh`、`shutdown.sh` 共同消费。新增域只改这一个文件。时序：BASE（infra + observability）→ 等 MySQL healthy（120s 超时）→ DEFERRED（security + platform + apps）→ DEVOPS（仅 sit）→ PORTAL。
 
-**nginx（portal）是唯一持有宿主端口的容器。** 发布 25 个端口 = 8080 共享入口（门户 + GitLab + 6 个原生服务）+ 8 个原生 HTTP 监听 + 16 条 stream 透明转发；其余 28 个服务 `ports:` 一律为空；宿主绑定地址由 profile 的 `PORT_BIND_IP` 控制（local 默认 `127.0.0.1`，sit 默认 `0.0.0.0`）。配置按容器拆分：HTTP vhost 在 `portal/conf/conf.d/<容器名>.conf`（每个有 HTTP 入口的容器一个，另有 `00-default-catchall.conf` 处理裸 IP 与共享端口兜底，`00-` 前缀不可去掉），TCP 在 `portal/conf/stream-conf.d/<容器名>.conf`（11 个文件覆盖 16 条 stream）。核心规则：**nginx 监听端口 = 容器原生端口**，客户端连接串零改动；门户与 GitLab 因 fnOS 占用 80，例外统一用 8080。
+**nginx（portal）是唯一持有宿主端口的容器。** 发布 24 个端口 = 8080 共享入口（门户 + GitLab + 6 个原生服务）+ 8 个原生 HTTP 监听 + 15 条 stream 透明转发；其余 28 个服务 `ports:` 一律为空；宿主绑定地址由 profile 的 `PORT_BIND_IP` 控制（local 默认 `127.0.0.1`，sit 默认 `0.0.0.0`）。配置按容器拆分：HTTP vhost 在 `portal/conf/conf.d/<容器名>.conf`（每个有 HTTP 入口的容器一个，另有 `00-default-catchall.conf` 处理裸 IP 与共享端口兜底，`00-` 前缀不可去掉），TCP 在 `portal/conf/stream-conf.d/<容器名>.conf`（11 个文件覆盖 15 条 stream）。核心规则：**nginx 监听端口 = 容器原生端口**，客户端连接串零改动；门户与 GitLab 因 fnOS 占用 80，例外统一用 8080。
 
 **stream 上游在启动期静态解析服务名**，所以 portal 必须最后一批启动；不要提前单独拉起 nginx，也不要把它从批次里拆出来。
 

@@ -71,39 +71,6 @@ services:
     healthcheck:
       test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')", "--quiet"]
 
-  mongo-express:
-    # mongo-express 已是最新稳定版（1.1.0 仍为 RC）；官方镜像已标注 DEPRECATED，维持不动。
-    extends: *healthy
-    image: mongo-express:1.0.2
-    container_name: mongo-express
-    hostname: mongo-express
-    env_file:
-      - env/mongo-express.env
-    depends_on:
-      mongo:
-        condition: service_healthy
-    networks:
-      glseven:
-        ipv4_address: 172.18.1.4
-    healthcheck:
-      # 镜像内仅 wget 可用（Task 1 实测，无 curl）。
-      # 启用了 basic auth（mongo-express.env），凭据经 $$ 由容器内 shell 展开，改 env 即自动跟随。
-      test: ["CMD-SHELL", "wget -q -O /dev/null \"http://$$ME_CONFIG_BASICAUTH_USERNAME:$$ME_CONFIG_BASICAUTH_PASSWORD@127.0.0.1:8081\" || exit 1"]
-
-  adminer:
-    extends: *healthy
-    image: adminer:6.0.1
-    container_name: adminer
-    hostname: adminer
-    depends_on:
-      mysql:
-        condition: service_healthy
-    networks:
-      glseven:
-        ipv4_address: 172.18.1.5
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f -s -o /dev/null http://127.0.0.1:8080/ || exit 1"]
-
   rabbitmq:
     extends: *healthy
     image: rabbitmq:4.3.5-management
@@ -118,7 +85,7 @@ services:
       - ./rabbitmq/advanced.config:/etc/rabbitmq/advanced.config:ro
     networks:
       glseven:
-        ipv4_address: 172.18.1.6
+        ipv4_address: 172.18.1.4
     healthcheck:
       test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
 
@@ -141,6 +108,6 @@ services:
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/kafka/shared-config:/mnt/shared/config
     networks:
       glseven:
-        ipv4_address: 172.18.1.7
+        ipv4_address: 172.18.1.5
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]

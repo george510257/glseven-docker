@@ -27,4 +27,18 @@ grep_file 'data-host="gitlab"' portal/html/index.html
 grep_file 'gitlab.glseven.local' README.md
 grep_file 'INTERNAL_ONLY=".*gitlab-runner.*"' common/check-consistency.sh
 
+# 2026-12 域归位：管理台进 platform，infra 只剩数据/消息，apps 重排 IP。
+PLATFORM="$ROOT/platform/docker-compose.yml"
+INFRA="$ROOT/infra/docker-compose.yml"
+APPS="$ROOT/apps/docker-compose.yml"
+grep -q 'ipv4_address: 172.18.4.5' "$PLATFORM" || fail "platform 缺少 adminer 的 .4.5"
+grep -q 'ipv4_address: 172.18.4.6' "$PLATFORM" || fail "platform 缺少 mongo-express 的 .4.6"
+grep -q 'container_name: adminer' "$PLATFORM" || fail "adminer 未归入 platform"
+grep -q 'container_name: mongo-express' "$PLATFORM" || fail "mongo-express 未归入 platform"
+grep -q 'ipv4_address: 172.18.1.4' "$INFRA" || fail "infra 的 rabbitmq 应为 .1.4"
+grep -q 'ipv4_address: 172.18.1.5' "$INFRA" || fail "infra 的 kafka 应为 .1.5"
+! grep -q 'container_name: adminer' "$INFRA" || fail "infra 不应再有 adminer"
+grep -q 'ipv4_address: 172.18.5.1' "$APPS" || fail "apps 的 moontv 应为 .5.1"
+grep -q 'ipv4_address: 172.18.5.2' "$APPS" || fail "apps 的 iptv 应为 .5.2"
+
 printf 'devops domain tests: OK\n'

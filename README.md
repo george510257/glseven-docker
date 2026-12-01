@@ -38,11 +38,11 @@ bash shutdown.sh
 
 | 域（包） | 服务（容器内固定 IP 末位） | IP 段 | 启动批次 |
 |---|---|---|---|
-| infra | mysql .1、redis .2、mongo .3、mongo-express .4、adminer .5、rabbitmq .6、kafka .7 | 172.18.1.x | BASE |
+| infra | mysql .1、redis .2、mongo .3、rabbitmq .4、kafka .5 | 172.18.1.x | BASE |
 | observability | prometheus .1、grafana .2、elk .3、filebeat .4、node-exporter .5、cadvisor .6、mysqld-exporter .7、redis-exporter .8、mongodb-exporter .9、blackbox-exporter .10 | 172.18.2.x | BASE |
 | security | openldap .1、php-ldap-admin .2、keycloak .3 | 172.18.3.x | DEFERRED |
-| platform | nacos .1、xxl-job-admin .2、nexus3 .3、portainer .4 | 172.18.4.x | DEFERRED |
-| apps | moontv .3、iptv .4 | 172.18.5.x | DEFERRED |
+| platform | nacos .1、xxl-job-admin .2、nexus3 .3、portainer .4、adminer .5、mongo-express .6 | 172.18.4.x | DEFERRED |
+| apps | moontv .1、iptv .2 | 172.18.5.x | DEFERRED |
 | devops | gitlab .1、gitlab-runner .2 | 172.18.7.x | DEVOPS（仅 sit） |
 | portal | nginx .1 | 172.18.6.x | PORTAL |
 
@@ -249,6 +249,17 @@ IP 变化会使容器全量重建；数据卷按 `DOCKER_VOLUME` 子目录绑定
 | prometheus | 172.18.4.1 → 172.18.2.1 | | open-webui | 172.18.9.2 → 172.18.5.2 |
 | grafana | 172.18.4.2 → 172.18.2.2 | | moontv | 172.18.8.1 → 172.18.5.3 |
 | elk | 172.18.4.3 → 172.18.2.3 | | nginx | 172.18.10.1 → 172.18.6.1 |
+
+### 2026-12 迁移动：容器下线、管理台归位与 IP 重排
+
+| 服务 | 旧 IP → 新 IP | | 服务 | 旧 IP → 新 IP |
+|---|---|---|---|---|
+| rabbitmq | 172.18.1.6 → 172.18.1.4 | | adminer | 172.18.1.5 → 172.18.4.5 |
+| kafka | 172.18.1.7 → 172.18.1.5 | | mongo-express | 172.18.1.4 → 172.18.4.6 |
+| moontv | 172.18.5.3 → 172.18.5.1 | | | |
+| iptv | 172.18.5.4 → 172.18.5.2 | | | |
+
+已下线：ollama、open-webui、apisix、etcd。升级前建议先 `bash shutdown.sh`，再 `bash startup.sh`：启动前置清理会按旧 compose project 标签删除被搬走/退役的容器，避免同名或同 IP 冲突。
 
 ### 2026-09-21 审查修复的两项存量迁移（升级前必读）
 

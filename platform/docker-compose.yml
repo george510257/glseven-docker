@@ -80,3 +80,32 @@ services:
     networks:
       glseven:
         ipv4_address: 172.18.4.4
+
+  adminer:
+    # 从 infra 归位：数据库管理台属于工具面，不占数据层域。
+    # mysql 在 infra 域：跨 compose project 不写 depends_on，由 BASE→DEFERRED 批次 + restart: always 兜底。
+    extends: *healthy
+    image: adminer:6.0.1
+    container_name: adminer
+    hostname: adminer
+    networks:
+      glseven:
+        ipv4_address: 172.18.4.5
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f -s -o /dev/null http://127.0.0.1:8080/ || exit 1"]
+
+  mongo-express:
+    # 从 infra 归位；mongo-express 已是最新稳定版（1.1.0 仍为 RC），官方镜像已标注 DEPRECATED，维持不动。
+    extends: *healthy
+    image: mongo-express:1.0.2
+    container_name: mongo-express
+    hostname: mongo-express
+    env_file:
+      - env/mongo-express.env
+    networks:
+      glseven:
+        ipv4_address: 172.18.4.6
+    healthcheck:
+      # 镜像内仅 wget 可用（Task 1 实测，无 curl）。
+      # 启用了 basic auth（mongo-express.env），凭据经 $$ 由容器内 shell 展开，改 env 即自动跟随。
+      test: ["CMD-SHELL", "wget -q -O /dev/null \"http://$$ME_CONFIG_BASICAUTH_USERNAME:$$ME_CONFIG_BASICAUTH_PASSWORD@127.0.0.1:8081\" || exit 1"]
