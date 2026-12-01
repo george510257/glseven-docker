@@ -11,7 +11,6 @@
 | MongoDB | `mongo.glseven.local:27017` | `mongo:27017` | `infra/env/mongo.env` | 已启用 `--auth` |
 | RabbitMQ | AMQP 宿主 `5673`、管理 UI `15672` | `rabbitmq:5672` | `infra/env/rabbitmq.env` | 宿主 5673 避开 NAS；容器内仍是 5672 |
 | Kafka | 宿主/局域网 `29092` | `kafka:9092` | `infra/env/kafka.env` + 根 `.env.<profile>` 的 `KAFKA_EXTERNAL_HOST` | 宿主不要用 9092 |
-| etcd | `etcd.glseven.local:2379` | `etcd:2379` | 无认证 | 开发环境明示风险 |
 | Nacos | 控制台 `nacos.glseven.local:8080`；客户端宿主 `8848` / gRPC `9848` | `nacos:8848` / `nacos:9848` | `platform/env/nacos.env`；客户端用户名/密码由控制台初始化 | 客户端鉴权已开启 |
 | OpenLDAP | `openldap.glseven.local:389/636` | `openldap:389/636` | `security/env/openldap.env` | 首次需导入 admin 条目 |
 
@@ -30,12 +29,9 @@
 | Nexus | `nexus3.glseven.local:8081` |
 | GitLab | `gitlab.glseven.local:8080`（仅 sit） |
 | Portainer | `portainer.glseven.local:9000` |
-| APISIX | `apisix.glseven.local:9180/ui` |
 | Prometheus | `prometheus.glseven.local:9090` |
 | Grafana | `grafana.glseven.local:3000` |
 | Kibana | `elk.glseven.local:5601` |
-| Ollama | `ollama.glseven.local:11434` |
-| Open WebUI | `open-webui.glseven.local:8080` |
 | MoonTV | `moontv.glseven.local:3000` |
 | iPTV | `iptv.glseven.local:1905/admin` |
 

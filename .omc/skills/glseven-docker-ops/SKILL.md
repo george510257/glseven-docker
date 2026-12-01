@@ -66,8 +66,8 @@ for f in */docker-compose.yml; do docker compose --env-file .env.local -f "$f" c
 
 - Keycloak 口令只保留 profile 一处，`security/env/keycloak.env` 不再重复定义。
 - Grafana / Keycloak 管理员口令仅首次初始化生效；存量实例用 `docker exec grafana grafana cli admin reset-admin-password <pw>`。
-- 探针必须匹配镜像实际工具：nginx/apisix 用 `bash /dev/tcp`，etcd 用 exec 形式，filebeat 用自带子命令。
-- sebp/elk 的 entrypoint 会覆盖 `LS_JAVA_OPTS`，Logstash 堆用 `LS_HEAP_SIZE`；ES 以 uid 991 运行，`elk/data` 必须 991。
+- 探针必须匹配镜像实际工具：nginx 用 `bash /dev/tcp`，filebeat 用自带子命令。
+- ELK 已用 `LOGSTASH_START=0` 关闭 Logstash（filebeat 直写 ES）；ES 以 uid 991 运行，`elk/data` 必须 991。
 
 ### 备份脚本
 
@@ -87,13 +87,12 @@ for f in */docker-compose.yml; do docker compose --env-file .env.local -f "$f" c
 1. **健康**：`docker inspect -f '{{.State.Health.Status}}' <容器>`；或 `SMOKE_TIMEOUT=600 bash ci/smoke-test.sh`（含健康等待）。
 2. **资源**：
    - Redis：`CONFIG GET maxmemory` = 268435456、`maxmemory-policy` = allkeys-lru。
-   - ELK：`printenv LS_HEAP_SIZE` = 512m；`/proc/*/cmdline` 中 ES `-Xmx1g`、Logstash `-Xmx512m`。
+   - ELK：`printenv` 中无 `LS_HEAP_SIZE`；`/proc/*/cmdline` 中 ES `-Xmx1g`，且无 logstash 进程。
    - Kafka `KAFKA_HEAP_OPTS` 512m；Nexus `INSTALL4J_ADD_VM_PARAMS` 含 `-Xmx768m`。
 3. **ELK**：`curl 127.0.0.1:9200/`、`5601/api/status`；`stat -c %u $DOCKER_VOLUME/elk/data` = 991；`docker exec filebeat filebeat test output --strict.perms=false`（漏 flag 会假失败）。
 4. **端口**：`ss -lnt` 检查 3000/8080/8081/9090/5601/9200 是否为期望绑定地址。
 5. **凭据**：
    - Grafana 必须带 `Host: grafana.glseven.local`（直连 `127.0.0.1:3000` 会命中 nginx 兜底返回 302）。
-   - APISIX：带 `X-API-KEY` 访问 `9180/apisix/admin/routes` 期望 200。
    - xxl-job / keycloak：`docker exec ... printenv` 与 profile 对比。
 6. **备份**：`bash backup.sh --profile sit`；检查目录 700、MANIFEST、`mysql.sql` / `mongo.archive.gz` / `gitlab-config.tar.gz`。
 7. **恢复（隔离临时容器，不触碰生产）**：

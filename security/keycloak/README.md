@@ -9,8 +9,7 @@
 | client | secret | 消费方 |
 |---|---|---|
 | grafana | `d348f0c97b724c003df3d8cf565c846c` | `observability/grafana/conf/config/grafana.ini` |
-| open-webui | `631f1f2fb643ff78d66d5d82f608117c` | `apps/env/open-webui.env` |
-| gitlab | `6c1af1f290c7b3747c0589a64759fe27` | `devops/docker-compose.yml` |
+| gitlab | `6c1af1f290c7b3747c0589a64759fe27` | `platform/env/gitlab.env` |
 | portainer | `6ea86a3e30bf75fdabab1f8a6e3447d0` | Portainer UI（手动配置） |
 
 均为开发默认值，生产前轮换。改一处必须同步全部消费方；`ci/scripts/test-sso-config.sh` 会校验前三个应用与 realm 的一致性。
