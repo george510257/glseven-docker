@@ -14,7 +14,7 @@ sudo bash startup.sh --profile sit
 docker inspect -f '{{.State.Health.Status}}' gitlab    # 期望 healthy（首次 5-10 分钟）
 ```
 
-`startup.sh` 把 GitLab/Runner 放在 `platform` 域，仅 `sit` 档案启动（`PLATFORM_SIT_ONLY_SERVICES` 启动清单排除）；`local` 档案不会启动 GitLab。
+`startup.sh` 把 GitLab/Runner 放在 `platform` 域，仅 `sit` 档案启动（`PLATFORM_SIT_ONLY_SERVICES` 启动清单排除）；`local` 档案不会启动 GitLab。GitLab 配置在 `platform/gitlab/gitlab.rb`（只读挂载），改完需在容器内执行 `gitlab-ctl reconfigure` 生效。
 
 ### 1.2 初始 root 密码
 

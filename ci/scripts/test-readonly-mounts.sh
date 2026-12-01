@@ -17,6 +17,7 @@ check_mount observability/docker-compose.yml './grafana/conf/config/grafana.ini:
 check_mount observability/docker-compose.yml './elk/kibana/config/kibana.yml:/opt/kibana/config/kibana.yml:ro'
 check_mount platform/docker-compose.yml './nacos/config/custom.properties:/home/nacos/init.d/custom.properties:ro'
 check_mount platform/docker-compose.yml './xxl-job-admin/application.properties:/application.properties:ro'
+check_mount platform/docker-compose.yml './gitlab/gitlab.rb:/etc/gitlab/gitlab.rb:ro'
 
 check_mount observability/docker-compose.yml './prometheus/conf/rules:/etc/prometheus/rules:ro'
 check_mount observability/docker-compose.yml './blackbox/conf/blackbox.yml:/etc/blackbox_exporter/config.yml:ro'

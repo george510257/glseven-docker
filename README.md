@@ -215,7 +215,7 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 | 凭据 | 位置 |
 |---|---|
 | grafana client secret | `security/keycloak/import/glseven-realm.json` + `observability/grafana/conf/config/grafana.ini` |
-| gitlab client secret | realm JSON + `platform/docker-compose.yml` |
+| gitlab client secret | realm JSON + `platform/env/gitlab.env` |
 | portainer client secret | realm JSON + Portainer UI |
 | LDAP bind（`cn=admin`） | `security/env/openldap.env` + realm JSON `bindCredential` + `security/env/phpldapadmin.env` |
 | Keycloak bootstrap admin | `security/env/keycloak.env`（仅首次初始化生效） |

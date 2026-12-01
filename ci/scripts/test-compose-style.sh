@@ -9,6 +9,9 @@ DOMAINS=(infra observability security platform apps portal)
 
 check_base() {
   [ -f "$BASE" ] || fail "缺少 common/base-service.yml"
+  [ -f "$ROOT/platform/gitlab/gitlab.rb" ] || fail "缺少 platform/gitlab/gitlab.rb"
+  ! grep -q 'GITLAB_OMNIBUS_CONFIG' "$ROOT/platform/docker-compose.yml" ||
+    fail "GitLab 配置应外置到 gitlab.rb，不应留在 compose"
   grep -q '^  service-base:$' "$BASE" || fail "base 缺少 service-base"
   grep -q '^  service-common:$' "$BASE" || fail "base 缺少 service-common"
   grep -q '^  service-healthy:$' "$BASE" || fail "base 缺少 service-healthy"
