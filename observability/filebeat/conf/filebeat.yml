@@ -1,4 +1,5 @@
-# Filebeat：采集 glseven 网络内全部容器日志 → elk 的 logstash（5044）。
+# Filebeat：采集 glseven 网络内全部容器日志 → elk 的 Elasticsearch（9200）。
+# Logstash 已下线（elk 容器 LOGSTASH_START=0），level 解析在下面的 script processor 内完成。
 #
 # 数据来源是 Docker 容器日志文件（挂 /var/lib/docker/containers，只读），
 # 依赖 add_docker_metadata 从日志路径提取容器 ID 得到 container.name，
@@ -38,13 +39,31 @@ processors:
           container.name: "nginx"
   - add_host_metadata:
       when.not.contains.tags: forwarded
+  # 复刻原 Logstash filter 的 level 提取：JSON 取 level/severity/log.level，纯文本按关键字匹配，最后转小写。
+  - script:
+      lang: javascript
+      source: >
+        function process(event) {
+          var raw = event.Get("message");
+          if (!raw) return;
+          var msg = String(raw);
+          if (/^\s*\{/.test(msg)) {
+            var obj = null;
+            try { obj = JSON.parse(msg); } catch (e) { obj = null; }
+            if (obj) {
+              var lvl = obj.level || obj.severity || (obj.log && obj.log.level);
+              if (lvl) event.Put("level", String(lvl).toLowerCase());
+            }
+          } else {
+            var hit = msg.match(/\b(TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL)\b/i);
+            if (hit) event.Put("level", hit[1].toLowerCase());
+          }
+        }
 
-# 直发 logstash（sebp/elk 内置 logstash 的 beats 输入），不经 nginx：
-# 容器网络内直连 elk:5044 即可（portal 的 5044 stream 仅供宿主侧外部 agent 接入）。
-# 内置输入默认要求 TLS，本编排已在 elk/logstash/config/02-beats-input.conf 覆盖为明文，
-# 故此处不配 ssl；若恢复 TLS，需在此补 certificate_authorities 指向 logstash-beats.crt。
-output.logstash:
-  hosts: ["elk:5044"]
+# 直发 ES（elk 容器内的 Elasticsearch 9200），不经 Logstash。
+# 索引前缀仍为 filebeat-*，Kibana 的既有 data view 不受影响。
+output.elasticsearch:
+  hosts: ["http://elk:9200"]
 
 logging.level: warning
 logging.to_files: false

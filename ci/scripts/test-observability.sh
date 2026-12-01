@@ -4,8 +4,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 pass() { printf 'ok: %s\n' "$*"; }
 
-grep -Fq 'retention.time=15d' "$ROOT/observability/docker-compose.yml" || fail "Prometheus 缺少 retention.time"
-grep -Fq 'retention.size=10GB' "$ROOT/observability/docker-compose.yml" || fail "Prometheus 缺少 retention.size"
+grep -Fq 'retention.time=7d' "$ROOT/observability/docker-compose.yml" || fail "Prometheus 缺少 retention.time"
+grep -Fq 'retention.size=5GB' "$ROOT/observability/docker-compose.yml" || fail "Prometheus 缺少 retention.size"
 grep -Fq -- '--config.file=/etc/prometheus/prometheus.yml' "$ROOT/observability/docker-compose.yml" || fail "Prometheus 缺少 config.file"
 grep -Fq -- '--storage.tsdb.path=/prometheus' "$ROOT/observability/docker-compose.yml" || fail "Prometheus 缺少 storage.tsdb.path"
 grep -Fq 'monitoring.enabled: true' "$ROOT/observability/filebeat/conf/filebeat.yml" || fail "Filebeat 未开启 monitoring"
@@ -37,6 +37,14 @@ PROM="$ROOT/observability/prometheus/conf/prometheus.yml"
 for job in node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporter blackbox-http blackbox-tcp; do
   grep -q "job_name: \"${job}\"" "$PROM" || fail "Prometheus 缺少 job $job"
 done
+grep -q 'scrape_interval: 30s' "$PROM" || fail "Prometheus 全局抓取间隔应为 30s"
+for target in nginx:8080 nexus3:8081 portainer:9000 php-ldap-admin:8080 xxl-job-admin:8080 adminer:8080 moontv:3000 iptv:1905; do
+  grep -q "http://$target" "$PROM" || fail "blackbox HTTP 目标缺少 $target"
+done
+grep -q 'kafka:9092' "$PROM" || fail "blackbox TCP 目标缺少 kafka"
+grep -q 'openldap:389' "$PROM" || fail "blackbox TCP 目标缺少 openldap"
+! grep -q 'http://grafana:3000/api/health' "$PROM" || fail "blackbox 不应再探测 grafana（已有 job up）"
+! grep -q 'http://prometheus:9090/-/healthy' "$PROM" || fail "blackbox 不应再探测 prometheus（已有 job up）"
 grep -q 'rule_files:' "$PROM" || fail "Prometheus 缺少 rule_files"
 RULES="$ROOT/observability/prometheus/conf/rules/glseven.yml"
 [ -s "$RULES" ] || fail "缺少告警规则文件"
@@ -61,11 +69,11 @@ grep -q 'exporter:exporter' "$ROOT/README.md" || fail "README 缺少存量 expor
 grep -q 'glseven-overview' "$ROOT/README.md" || fail "README 缺少监控仪表盘说明"
 pass "exporter user/docs"
 
-FILTER="$ROOT/observability/elk/logstash/config/03-json-filter.conf"
-[ -s "$FILTER" ] || fail "缺少 logstash JSON filter"
-grep -q 'json' "$FILTER" || fail "filter 缺少 json 解析"
-grep -q 'level' "$FILTER" || fail "filter 缺少 level 提取"
-grep -q './elk/logstash/config/03-json-filter.conf:/etc/logstash/conf.d/03-json-filter.conf:ro' "$ROOT/observability/docker-compose.yml" || fail "logstash filter 未挂载"
+[ -s "$ROOT/observability/elk/logstash/config/03-json-filter.conf" ] 2>/dev/null && fail "Logstash 已下线，不应再有 filter"
+grep -Fq 'LOGSTASH_START: "0"' "$ROOT/observability/docker-compose.yml" || fail "elk 未关闭 Logstash"
+grep -Fq 'output.elasticsearch' "$ROOT/observability/filebeat/conf/filebeat.yml" || fail "filebeat 未直写 ES"
+grep -Fq 'output.logstash' "$ROOT/observability/filebeat/conf/filebeat.yml" && fail "filebeat 仍指向 logstash"
+grep -Fq 'script' "$ROOT/observability/filebeat/conf/filebeat.yml" || fail "filebeat 缺少 level 解析 processor"
 KIBANA_SETUP="$ROOT/common/setup-kibana.sh"
 [ -s "$KIBANA_SETUP" ] || fail "缺少 setup-kibana.sh"
 grep -q 'filebeat-' "$KIBANA_SETUP" || fail "setup-kibana 未引用 filebeat-*"

@@ -72,7 +72,7 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 
 ## 服务访问入口
 
-**nginx（portal）是唯一持有宿主端口的容器**（28 个端口：8080 共享入口（门户 + GitLab + 6 个原生服务）+ 10 个原生 http 监听 + 17 条 stream），其余 26 个服务零宿主端口；门户端口按档案绑定：local 默认只监听 `127.0.0.1`，sit 默认监听 `0.0.0.0`，由 `PORT_BIND_IP` 覆盖。门户二级域名固定为 `portal.glseven.local`（容器名仍为 `nginx`），其余服务二级域名 = 容器名，URL 端口 = 容器原生端口（门户与 GitLab 因 fnOS 占用 80 改用 8080），需先完成 /etc/hosts 初始化。IP 直连共享端口（3000/8080/8081）由 default_server 统一 302 到门户；根域 `glseven.local:8080` 仅作兼容跳转。
+**nginx（portal）是唯一持有宿主端口的容器**（24 个端口：8080 共享入口（门户 + GitLab + 6 个原生服务）+ 8 个原生 http 监听 + 15 条 stream），其余 28 个服务零宿主端口；门户端口按档案绑定：local 默认只监听 `127.0.0.1`，sit 默认监听 `0.0.0.0`，由 `PORT_BIND_IP` 覆盖。门户二级域名固定为 `portal.glseven.local`（容器名仍为 `nginx`），其余服务二级域名 = 容器名，URL 端口 = 容器原生端口（门户与 GitLab 因 fnOS 占用 80 改用 8080），需先完成 /etc/hosts 初始化。IP 直连共享端口（3000/8080/8081）由 default_server 统一 302 到门户；根域 `glseven.local:8080` 仅作兼容跳转。
 
 | 服务 | 入口 | 说明 |
 |---|---|---|
@@ -94,7 +94,7 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 | iPTV | http://iptv.glseven.local:1905/admin | IPTV 直播源管理后台（M3U /interface.m3u） |
 
 全部端点统一为「域名 + 容器原生端口」。纯 TCP 协议端口由 nginx stream 透明转发（**端口号 = 原生默认**，也可用域名形式如 `mysql.glseven.local:3306`）：
-mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、ldap 389/636、nacos 8848/9848、beats 5044、registry 5000/5001（5000 Docker Hosted，5001 Docker Hub 代理）。
+mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、ldap 389/636、nacos 8848/9848、registry 5000/5001（5000 Docker Hosted，5001 Docker Hub 代理）。
 
 仅容器网络内（未代理）：keycloak 管理端口 9000、filebeat 指标 5066、exporter 端口 9100 / 8080 / 9104 / 9121 / 9216 / 9115（node / cAdvisor / MySQL / Redis / Mongo / blackbox）；filebeat 与 exporter 均仅容器网络内，无用户界面，三类同步点检查中整体豁免。kafka PLAINTEXT 9092 虽经 stream 透传宿主，但 advertised 裸名 `kafka:9092` 宿主不可解析，协议层对宿主不可用，Kafka 客户端一律走 29092（见下方「Kafka 双 listener」）。
 
@@ -108,7 +108,7 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 - **compose 模板**：`common/base-service.yml` 提供 `service-base` / `service-common` / `service-healthy` 三层模板；各域服务用 `extends: *healthy`（无探针用 `*base`/`*common`）引用，公共字段不要重复。
 - **服务互访走服务名**（Docker DNS），不硬编码 IP；固定 IP 仅用于宿主侧排查与防火墙放行。
 - **配置档案**：`.env.local` / `.env.sit` 承载机器相关值（`PORT_BIND_IP`、`DOCKER_VOLUME`、`KAFKA_EXTERNAL_HOST`、`REDIS_PASSWORD`、`GRAFANA_ADMIN_PASSWORD`、`XXL_JOB_ACCESS_TOKEN`、`KEYCLOAK_ADMIN_PASSWORD`），由 `startup.sh --profile` 选择；缺任一必填键 preflight 会直接失败。`*.local.conf` 为本机专属 vhost，二者均 gitignore。
-- **监控接入**：`observability/prometheus/conf/prometheus.yml` 抓取 12 个 job（原 7 个 + node-exporter / cAdvisor / mysqld / redis / mongodb / blackbox-http / blackbox-tcp；filebeat 5066 只有 JSON 自监控，不接 Prometheus）；kafka、elk、moontv 不接入的原因见文件内注释。Prometheus 保留 15 天 / 10GB。
+- **监控接入**：`observability/prometheus/conf/prometheus.yml` 抓取 12 个 job（原 7 个 + node-exporter / cAdvisor / mysqld / redis / mongodb / blackbox-http / blackbox-tcp；filebeat 5066 只有 JSON 自监控，不接 Prometheus）；kafka、elk、moontv 不接入的原因见文件内注释。全局抓取 30s、blackbox 60s，Prometheus 保留 7 天 / 5GB。
 - **告警与仪表盘**：规则在 `observability/prometheus/conf/rules/glseven.yml`，仅在 Prometheus `/alerts` 与 Grafana 总览面板可见（暂不部署 Alertmanager）。Grafana 预置 6 个仪表盘：Glseven Targets / Overview / Host / Containers / Databases / Availability（文件 `glseven-overview`、`glseven-host`、`glseven-containers`、`glseven-databases`、`glseven-availability`、`glseven-targets`）。
 - **MySQL exporter（存量卷）**：DSN 为 `exporter:exporter@(mysql:3306)/`；全新卷由 `init.sql` 自动创建，存量卷手动执行：
 
@@ -118,8 +118,8 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
   ```
 
 - **arm64 说明**：filebeat/elk 在 Apple Silicon 仍跳过，filebeat job 显示 down 属预期。
-- **资源上限**：ELK 的 ES 堆 1g / Logstash 512m，Kafka 512m，Nexus 768m；Redis `maxmemory 256mb` + `allkeys-lru`；未设硬 `mem_limit`。
-- **日志接入**：`filebeat`（observability 域，172.18.2.4）经 Docker 容器日志接口采集，直发 `elk:5044` 的 logstash；采集路径为宿主 Docker 数据根（profile 的 `DOCKER_ROOT_DIR`，默认 `/var/lib/docker`；fnOS 通常 `/vol1/docker`）。`observability/elk/logstash/config/02-beats-input.conf` 覆盖镜像内置输入为**明文**（内置版要求 TLS）。`03-json-filter.conf` 解析 JSON/纯文本日志的 `level` 字段。Kibana 索引前缀为 `filebeat-`（非 `logstash-*`）。
+- **资源上限**：ELK 的 ES 堆 1g，Kafka 512m，Nexus 768m；Redis `maxmemory 256mb` + `allkeys-lru`；未设硬 `mem_limit`。
+- **日志接入**：`filebeat`（observability 域，172.18.2.4）经 Docker 容器日志接口采集，**直写 `elk:9200` 的 Elasticsearch**（Logstash 已下线，`LOGSTASH_START=0`）；采集路径为宿主 Docker 数据根（profile 的 `DOCKER_ROOT_DIR`，默认 `/var/lib/docker`；fnOS 通常 `/vol1/docker`）。`level` 字段由 filebeat 的 `script` processor 解析 JSON/纯文本得到。Kibana 索引前缀为 `filebeat-*`。
 - **日志视图**：在 amd64 宿主执行 `bash common/setup-kibana.sh`（默认 `http://localhost:5601`，可用参数或 `KIBANA_URL` 覆盖）幂等创建 data view `filebeat-*`。之后打开 `http://elk.glseven.local:5601` → Discover → 选择 Filebeat，即可按 `container.name`、`stream`、`level` 检索。Apple Silicon 上 elk 跳过，需在 amd64 宿主执行。
 - **新增服务的同步点**：加一个服务要改 5 处——`<域>/docker-compose.yml`（服务定义用 `extends: *healthy`）、`portal/docker-compose.yml`（ports）、`portal/conf/{conf.d,stream-conf.d}/<服务名>.conf`、`portal/html/index.html` 卡片、README 的 /etc/hosts 清单与访问矩阵。`common/check-consistency.sh`（preflight 第 8 步）会机械校验这些同步点，漏改会告警但不阻断启动。
 
@@ -137,12 +137,11 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 
 ### ELK + filebeat 日志闭环
 
-- `sebp/elk` 提供 ES(9200)/Kibana(5601)/logstash(5044)；`filebeat` 采集容器日志发往 logstash，索引前缀 `filebeat-`。
+- `sebp/elk` 提供 ES(9200)/Kibana(5601)；Logstash 以 `LOGSTASH_START=0` 关闭，`filebeat` 采集容器日志直写 ES，索引前缀 `filebeat-`。
 - **`sebp/elk` 镜像不含 filebeat**（上游 Dockerfile 只装 ES/Logstash/Kibana 三件），filebeat 必须独立部署——上游仓库的 `nginx-filebeat/` 也是独立容器示例，本编排方式与其一致。
-- 内置 beats 输入**要求 TLS**（镜像自签证书，上游示例 filebeat.yml 即配 `certificate_authorities`），本编排以 `observability/elk/logstash/config/02-beats-input.conf` 覆盖为明文——glseven 为隔离的开发环境网络，与全栈其余明文组件一致。恢复 TLS 的方法见该文件头注释。
 - 输入类型用 `filestream` + `parsers.container`，**不是** `type: container`：后者是已弃用的 `log` 输入预设，9.0 起禁用（filebeat 9.x 上直接失效）。
 - 按 `container.name` 过滤依赖 `add_docker_metadata` 从日志路径提取容器 ID，两者缺一不可；排除自身与 nginx（后者请求日志量大且已落盘轮转）。
-- 探针用 `filebeat test output` 而非 `test config`：后者只校验 YAML 语法，配置对但连不上 logstash 会假报健康。
+- 探针用 `filebeat test output` 而非 `test config`：后者只校验 YAML 语法，配置对但连不上 ES 会假报健康。
 
 ### Kafka 双 listener（4.3.1）
 
@@ -361,7 +360,7 @@ BACKUP_DIR=/path KEEP_BACKUPS=14 bash backup.sh --profile sit   # 覆盖目录/�
 
 ## 已知平台限制（宿主环境，非编排缺陷）
 
-- **elk**（sebp/elk，amd64-only 镜像）：Apple Silicon macOS 的 Rosetta 模拟层不翻译 seccomp 系统调用，Elasticsearch 9 启动即失败（错误特征 `seccomp unavailable: CONFIG_SECCOMP not compiled into kernel`）；Linux amd64 主机正常。`startup.sh` 在 Apple Silicon 上会自动跳过 `elk/filebeat`，继续启动 Prometheus、Grafana 和其余域；ELK 日志检索入口不可用。内存受限环境可通过 `ES_JAVA_OPTS` / `LS_HEAP_SIZE` 降低 JVM 堆。
+- **elk**（sebp/elk，amd64-only 镜像）：Apple Silicon macOS 的 Rosetta 模拟层不翻译 seccomp 系统调用，Elasticsearch 9 启动即失败（错误特征 `seccomp unavailable: CONFIG_SECCOMP not compiled into kernel`）；Linux amd64 主机正常。`startup.sh` 在 Apple Silicon 上会自动跳过 `elk/filebeat`，继续启动 Prometheus、Grafana 和其余域；ELK 日志检索入口不可用。内存受限环境可通过 `ES_JAVA_OPTS` 降低 JVM 堆。
 - **Portainer 初始化**：创建 admin 前需从容器日志取 Setup token（`docker logs portainer 2>&1 | grep setup_token`，每次重启会刷新）；且 5 分钟未完成初始化会自动锁定（页面不可操作），需 `docker restart portainer` 后用新 token 重来。初始化请求经 nginx 时需保留原始 Host 头（已在 snippets/proxy.conf 用 `$http_host` 配置）。
 - **phpLDAPadmin 登录**：登录者必须是目录内真实条目，而 osixia/openldap 只把 `cn=admin` 设为 olcRootDN（DB 级 bind 凭据，无目录条目），因此仓库附 `security/openldap/bootstrap/admin-entry.ldif`（含 `uid=admin`），首次初始化卷后需导入一次（命令见该文件头注释），导入后 USER ID 填 `admin` 登录（bind 实际走 olcRootDN，具全权）。登录后若见一次 500 页，刷新即可（登录表单闪存残留，一次性）。另：PLA 检索用户需绑定搜索账号（默认 ACL 拒匿名读），见 `security/env/phpldapadmin.env`。
 - **Registry :5000**：端口绑定主体是 nginx（portal），但 macOS 上该端口仍可能被 AirPlay Receiver（ControlCenter 进程）占用导致容器启动报 `port is already allocated`，需在系统设置关闭 AirPlay Receiver（全栈唯一需宿主侧配合的端口）。

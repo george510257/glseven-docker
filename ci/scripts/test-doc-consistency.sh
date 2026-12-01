@@ -3,10 +3,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
-grep -Fq '7 个职能域、31 个容器' "$ROOT/README.md" || fail "README 域/容器数量未更新"
+grep -Fq '7 个职能域、29 个容器' "$ROOT/README.md" || fail "README 域/容器数量未更新"
 grep -Fq '七域结构与启动时序' "$ROOT/README.md" || fail "README 结构标题未更新"
 grep -Fq '| devops |' "$ROOT/README.md" || fail "README 结构表缺少 devops"
-grep -Fq '23 个主机名' "$ROOT/README.md" || fail "README hosts 数量未更新"
+grep -Fq '21 个主机名' "$ROOT/README.md" || fail "README hosts 数量未更新"
 grep -Fq -- '--env-file .env.local' "$ROOT/README.md" || fail "README 命令迁移仍指向旧 .env"
 ! grep -Fq 'MySQL/Mongo' "$ROOT/README.md" || fail "README 仍称 Adminer 支持 MongoDB"
 grep -Fq 'MySQL 管理' "$ROOT/README.md" || fail "README Adminer 描述未更新"
