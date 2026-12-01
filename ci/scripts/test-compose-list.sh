@@ -32,6 +32,16 @@ grep -q 'still in use' "$ROOT/shutdown.sh" ||
   fail "shutdown.sh 必须打印网络占用者"
 ! grep -q 'gitlab-runner/cache' "$ROOT/startup.sh" ||
   fail "startup.sh 不应创建未挂载的 gitlab-runner/cache"
+grep -q -- '--remove-orphans' "$ROOT/startup.sh" ||
+  fail "startup.sh 的 up 必须带 --remove-orphans"
+grep -q 'com.docker.compose.project' "$ROOT/common/legacy-cleanup.sh" ||
+  fail "缺少旧 compose project 标签判定"
+for script in startup.sh shutdown.sh; do
+  grep -q 'cleanup_legacy_containers' "$ROOT/$script" || fail "$script 未调用旧容器清理"
+done
+for name in apisix etcd ollama open-webui; do
+  grep -q "$name" "$ROOT/common/legacy-cleanup.sh" || fail "退役服务清理缺少 $name"
+done
 
 for dir in gitlab/config gitlab/logs gitlab/data gitlab-runner/config gitlab-runner/home; do
   grep -q "\"$dir " "$ROOT/startup.sh" || fail "DIR_SPECS 缺少 $dir"

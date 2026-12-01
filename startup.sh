@@ -49,6 +49,8 @@ export DOCKER_VOLUME="$(
 
 # shellcheck source=common/compose-list.sh
 source "$SCRIPT_DIR/common/compose-list.sh"
+# shellcheck source=common/legacy-cleanup.sh
+source "$SCRIPT_DIR/common/legacy-cleanup.sh"
 # shellcheck source=common/preflight.sh
 source "$SCRIPT_DIR/common/preflight.sh"
 cd "$SCRIPT_DIR"
@@ -93,6 +95,9 @@ start_compose_group() {
 
 # 部署前置自愈与预检（幂等）：目录权限 / .env / vm.max_map_count / 孤儿网桥 / registry 镜像（ghcr+quay）/ 端口占用 / 日志轮转
 run_preflight
+
+# 存量宿主交接：先删旧 project/退役容器，避免同名或复用中的静态 IP 冲突（清理早于 BASE）。
+cleanup_legacy_containers
 
 # chown 仅在 Linux 宿主上有意义；macOS(Docker Desktop) 非 root 无法 chown，降级为警告（VirtioFS 由 VM 侧处理 uid 映射）
 chown_dir() {

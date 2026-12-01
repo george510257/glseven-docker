@@ -38,6 +38,8 @@ export DOCKER_VOLUME="$(
 
 # shellcheck source=common/compose-list.sh
 source "$SCRIPT_DIR/common/compose-list.sh"
+# shellcheck source=common/legacy-cleanup.sh
+source "$SCRIPT_DIR/common/legacy-cleanup.sh"
 cd "$SCRIPT_DIR"
 
 echo "==========================================="
@@ -65,6 +67,9 @@ stop_all() {
 echo "Stopping services..."
 build_shutdown_groups
 stop_all "${SHUTDOWN_GROUPS[@]}"
+
+# 旧 project（devops）与退役服务的容器不在现存 compose 文件里，down 覆盖不到，按标签/名字清理。
+cleanup_legacy_containers
 
 # 移除网络（幂等）。glseven 是共享网络：其他 project 仍在使用时保留并提示，
 # 不能把「删不掉」误报成「全部停止」。
