@@ -87,8 +87,8 @@ for f in */docker-compose.yml; do docker compose --env-file .env.local -f "$f" c
 1. **健康**：`docker inspect -f '{{.State.Health.Status}}' <容器>`；或 `SMOKE_TIMEOUT=600 bash ci/smoke-test.sh`（含健康等待）。
 2. **资源**：
    - Redis：`CONFIG GET maxmemory` = 268435456、`maxmemory-policy` = allkeys-lru。
-   - ELK：`printenv` 中无 `LS_HEAP_SIZE`；`/proc/*/cmdline` 中 ES `-Xmx1g`，且无 logstash 进程。
-   - Kafka `KAFKA_HEAP_OPTS` 512m；Nexus `INSTALL4J_ADD_VM_PARAMS` 含 `-Xmx768m`。
+   - ELK：`printenv` 中无 `LS_HEAP_SIZE`；`/proc/*/cmdline` 中 ES `-Xmx768m`，且无 logstash 进程。
+   - Kafka `KAFKA_HEAP_OPTS` 512m；Nexus `INSTALL4J_ADD_VM_PARAMS` 含 `-Xmx512m`；Nacos `JVM_XMS/JVM_XMX` 512m；Keycloak `JAVA_OPTS_APPEND` 含 `-Xmx512m`；GitLab `puma['worker_processes'] = 1`、`sidekiq['concurrency'] = 2`。
 3. **ELK**：`curl 127.0.0.1:9200/`、`5601/api/status`；`stat -c %u $DOCKER_VOLUME/elk/data` = 991；`docker exec filebeat filebeat test output --strict.perms=false`（漏 flag 会假失败）。
 4. **端口**：`ss -lnt` 检查 3000/8080/8081/9090/5601/9200 是否为期望绑定地址。
 5. **凭据**：

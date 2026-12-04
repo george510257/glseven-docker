@@ -94,7 +94,7 @@ curl -I http://<容器名>.glseven.local:<原生端口>
 - **共享 HTTP 端口**（3000 / 8080 / 8081）只绑定一次，按 `server_name` 分流；8080 同时承载门户与 GitLab（fnOS 占用 80 的标准替代）；裸 IP 直连由 `00-default-catchall.conf` 302 到门户。
 - **修改 `REDIS_PASSWORD`** 后需同时重建 `redis` 与 `moontv`（`REDIS_URL` 未做百分号编码，口令避免 `/ ? # % @ '` 和空格）。
 - **healthcheck 探针必须匹配镜像实际具备的工具**（部分镜像无 curl/wget，nginx 用 `bash /dev/tcp`；filebeat 用自带子命令）。compose 文件内的注释记录了每个探针的实测结论——改探针前先读。
-- **资源上限与备份**：ELK 的 ES 堆 1g、Kafka 512m、Nexus 768m、Redis 256mb allkeys-lru，未设硬 `mem_limit`；`backup.sh` 备份 MySQL/Mongo/GitLab config，保留 7 份，不备份 GitLab 仓库与日志/指标数据。
+- **资源上限与备份**：ES 堆 768m、Kafka 512m、Nexus 512m、Nacos 512m、Keycloak 512m、GitLab puma 1 worker / sidekiq 2、Redis 256mb allkeys-lru，未设硬 `mem_limit`；`backup.sh` 备份 MySQL/Mongo/GitLab config，保留 7 份，不备份 GitLab 仓库与日志/指标数据。
 - **YAML / nginx / 组件配置用 2 空格缩进；Bash 用 snake_case、变量加引号**，复用现有脚本里的数组与函数。
 - **`docs/superpowers/specs/` 与 `docs/superpowers/plans/`** 保存了已确认的设计结论（nginx 统一入口、配置审计修复、CI 与语义化发布）。重新讨论某个设计选择前先查：若干「看起来更合理」的备选方案已被明确否决并记录了理由。
 - `AGENTS.md` 是同一仓库的通用指南；细节与最新结论以 README 和本文件为准。

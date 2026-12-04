@@ -117,7 +117,7 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
   ```
 
 - **arm64 说明**：filebeat/elk 在 Apple Silicon 仍跳过，filebeat job 显示 down 属预期。
-- **资源上限**：ELK 的 ES 堆 1g，Kafka 512m，Nexus 768m；Redis `maxmemory 256mb` + `allkeys-lru`；未设硬 `mem_limit`。
+- **资源上限**：ES 堆 768m、Kafka 512m、Nexus 512m、Nacos 512m（`JVM_XMS/XMX/XMN`）、Keycloak 512m（`JAVA_OPTS_APPEND`）、GitLab puma 1 worker / sidekiq 2；Redis `maxmemory 256mb` + `allkeys-lru`；未设硬 `mem_limit`。以上为 6 GiB 宿主的实测调优值，内存宽裕的宿主可放宽。
 - **日志接入**：`filebeat`（observability 域，172.18.2.4）经 Docker 容器日志接口采集，**直写 `elk:9200` 的 Elasticsearch**（Logstash 已下线，`LOGSTASH_START=0`）；采集路径为宿主 Docker 数据根（profile 的 `DOCKER_ROOT_DIR`，默认 `/var/lib/docker`；fnOS 通常 `/vol1/docker`）。`level` 字段由 filebeat 的 `script` processor 解析 JSON/纯文本得到。Kibana 索引前缀为 `filebeat-*`。
 - **日志视图**：在 amd64 宿主执行 `bash common/setup-kibana.sh`（默认 `http://localhost:5601`，可用参数或 `KIBANA_URL` 覆盖）幂等创建 data view `filebeat-*`。之后打开 `http://elk.glseven.local:5601` → Discover → 选择 Filebeat，即可按 `container.name`、`stream`、`level` 检索。Apple Silicon 上 elk 跳过，需在 amd64 宿主执行。
 - **新增服务的同步点**：加一个服务要改 5 处——`<域>/docker-compose.yml`（服务定义用 `extends: *healthy`）、`portal/docker-compose.yml`（ports）、`portal/conf/{conf.d,stream-conf.d}/<服务名>.conf`、`portal/html/index.html` 卡片、README 的 /etc/hosts 清单与访问矩阵。`common/check-consistency.sh`（preflight 第 8 步）会机械校验这些同步点，漏改会告警但不阻断启动。

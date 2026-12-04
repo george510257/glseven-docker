@@ -81,6 +81,8 @@ services:
       - env/keycloak.env
     environment:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-glseven_keycloak_2026}
+      # 内存受限宿主收紧 Keycloak JVM（默认无上限，首启迁移后会吃到 1g+）。
+      JAVA_OPTS_APPEND: "-Xms256m -Xmx512m"
     volumes:
       - ./keycloak/import:/opt/keycloak/data/import:ro
     networks:

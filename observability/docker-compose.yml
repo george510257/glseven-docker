@@ -218,7 +218,8 @@ services:
     environment:
       # 只跑 ES+Kibana：Logstash 由 filebeat 直写 ES 取代（省 512m 堆 + JVM 开销）。
       LOGSTASH_START: "0"
-      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+      # 内存受限宿主（sit）实测调优：768m 堆可稳定运行 ES+Kibana。
+      ES_JAVA_OPTS: "-Xms768m -Xmx768m"
     volumes:
       - ./elk/kibana/config/kibana.yml:/opt/kibana/config/kibana.yml:ro
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/elk/data:/var/lib/elasticsearch
