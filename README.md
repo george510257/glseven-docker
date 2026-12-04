@@ -71,7 +71,7 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 
 ## 服务访问入口
 
-**nginx（portal）是唯一持有宿主端口的容器**（24 个端口：8080 共享入口（门户 + GitLab + 6 个原生服务）+ 8 个原生 http 监听 + 15 条 stream），其余 28 个服务零宿主端口；门户端口按档案绑定：local 默认只监听 `127.0.0.1`，sit 默认监听 `0.0.0.0`，由 `PORT_BIND_IP` 覆盖。门户二级域名固定为 `portal.glseven.local`（容器名仍为 `nginx`），其余服务二级域名 = 容器名，URL 端口 = 容器原生端口（门户与 GitLab 因 fnOS 占用 80 改用 8080），需先完成 /etc/hosts 初始化。IP 直连共享端口（3000/8080/8081）由 default_server 统一 302 到门户；根域 `glseven.local:8080` 仅作兼容跳转。
+**nginx（portal）是唯一持有宿主端口的容器**（24 个端口：8080 共享入口（门户 + GitLab + 5 个原生服务）+ 8 个原生 http 监听 + 15 条 stream），其余 28 个服务零宿主端口；门户端口按档案绑定：local 默认只监听 `127.0.0.1`，sit 默认监听 `0.0.0.0`，由 `PORT_BIND_IP` 覆盖。门户二级域名固定为 `portal.glseven.local`（容器名仍为 `nginx`），其余服务二级域名 = 容器名，URL 端口 = 容器原生端口（门户与 GitLab 因 fnOS 占用 80 改用 8080），需先完成 /etc/hosts 初始化。IP 直连共享端口（3000/8080/8081）由 default_server 统一 302 到门户；根域 `glseven.local:8080` 仅作兼容跳转。
 
 | 服务 | 入口 | 说明 |
 |---|---|---|
@@ -99,7 +99,7 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 
 ## sit CI/CD 平台（platform 域，仅 sit）
 
-`platform/docker-compose.yml` 承载 GitLab CE 与 GitLab Runner（与 Nexus 同属代码/制品仓库），仅在 `--profile sit` 时启动：`startup.sh` 的启动清单从 `config --services` 中排除 `PLATFORM_SIT_ONLY_SERVICES`，local 档案不启动；本机访问 `gitlab.glseven.local:8080` 返回 502 属预期。流水线定义在 `.gitlab-ci.yml`：`develop` 推送自动部署 sit（改动 `platform/docker-compose.yml`、`platform/gitlab/gitlab.rb` 或 `platform/env/gitlab.env` 时跳过，需宿主手工部署），`main` 推送创建 tag 与 Release，回滚用手动 `deploy:sit:rollback` 作业。首次引导、备份与排障见 `docs/runbooks/sit-cicd-bootstrap.md`。
+`platform/docker-compose.yml` 承载 GitLab CE 与 GitLab Runner（与 Nexus 同属代码/制品仓库），仅在 `--profile sit` 时启动：`startup.sh` 的启动清单从 `config --services` 中排除 `PLATFORM_SIT_ONLY_SERVICES`，local 档案不启动；本机访问 `gitlab.glseven.local:8080` 返回 502 属预期。GitLab 配置在 `platform/gitlab/gitlab.rb`（只读挂载），经 git 更新该文件后必须 `up -d --force-recreate gitlab` 才会读到新 inode，再 `gitlab-ctl reconfigure` 生效。流水线定义在 `.gitlab-ci.yml`：`develop` 推送自动部署 sit（改动 `platform/docker-compose.yml`、`platform/gitlab/gitlab.rb` 或 `platform/env/gitlab.env` 时跳过，需宿主手工部署），`main` 推送创建 tag 与 Release，回滚用手动 `deploy:sit:rollback` 作业。首次引导、备份与排障见 `docs/runbooks/sit-cicd-bootstrap.md`。
 
 ## 配置约定
 
@@ -107,7 +107,7 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 - **compose 模板**：`common/base-service.yml` 提供 `service-base` / `service-common` / `service-healthy` 三层模板；各域服务用 `extends: *healthy`（无探针用 `*base`/`*common`）引用，公共字段不要重复。
 - **服务互访走服务名**（Docker DNS），不硬编码 IP；固定 IP 仅用于宿主侧排查与防火墙放行。
 - **配置档案**：`.env.local` / `.env.sit` 承载机器相关值（`PORT_BIND_IP`、`DOCKER_VOLUME`、`KAFKA_EXTERNAL_HOST`、`REDIS_PASSWORD`、`GRAFANA_ADMIN_PASSWORD`、`XXL_JOB_ACCESS_TOKEN`、`KEYCLOAK_ADMIN_PASSWORD`），由 `startup.sh --profile` 选择；缺任一必填键 preflight 会直接失败。`*.local.conf` 为本机专属 vhost，二者均 gitignore。
-- **监控接入**：`observability/prometheus/conf/prometheus.yml` 抓取 12 个 job（原 7 个 + node-exporter / cAdvisor / mysqld / redis / mongodb / blackbox-http / blackbox-tcp；filebeat 5066 只有 JSON 自监控，不接 Prometheus）；kafka、elk、moontv 不接入的原因见文件内注释。全局抓取 30s、blackbox 60s，Prometheus 保留 7 天 / 5GB。
+- **监控接入**：`observability/prometheus/conf/prometheus.yml` 抓取 12 个 job（原 5 个 + node-exporter / cAdvisor / mysqld / redis / mongodb / blackbox-http / blackbox-tcp；filebeat 5066 只有 JSON 自监控，不接 Prometheus）；kafka、elk、moontv 不接入的原因见文件内注释。全局抓取 30s、blackbox 60s，Prometheus 保留 7 天 / 5GB。
 - **告警与仪表盘**：规则在 `observability/prometheus/conf/rules/glseven.yml`，仅在 Prometheus `/alerts` 与 Grafana 总览面板可见（暂不部署 Alertmanager）。Grafana 预置 6 个仪表盘：Glseven Targets / Overview / Host / Containers / Databases / Availability（文件 `glseven-overview`、`glseven-host`、`glseven-containers`、`glseven-databases`、`glseven-availability`、`glseven-targets`）。
 - **MySQL exporter（存量卷）**：DSN 为 `exporter:exporter@(mysql:3306)/`；全新卷由 `init.sql` 自动创建，存量卷手动执行：
 

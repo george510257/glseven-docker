@@ -14,7 +14,7 @@ sudo bash startup.sh --profile sit
 docker inspect -f '{{.State.Health.Status}}' gitlab    # 期望 healthy（首次 5-10 分钟）
 ```
 
-`startup.sh` 把 GitLab/Runner 放在 `platform` 域，仅 `sit` 档案启动（`PLATFORM_SIT_ONLY_SERVICES` 启动清单排除）；`local` 档案不会启动 GitLab。GitLab 配置在 `platform/gitlab/gitlab.rb`（只读挂载），改完需在容器内执行 `gitlab-ctl reconfigure` 生效。
+`startup.sh` 把 GitLab/Runner 放在 `platform` 域，仅 `sit` 档案启动（`PLATFORM_SIT_ONLY_SERVICES` 启动清单排除）；`local` 档案不会启动 GitLab。GitLab 配置在 `platform/gitlab/gitlab.rb`（只读挂载），改完需在容器内执行 `gitlab-ctl reconfigure` 生效。**注意**：`git pull` 会替换文件 inode，而 Docker 的文件级 bind mount 仍指向旧 inode——经 git 更新 `gitlab.rb` 后必须 `docker compose --env-file .env.sit -f platform/docker-compose.yml up -d --force-recreate gitlab`，否则容器读到的还是旧配置。
 
 ### 1.2 初始 root 密码
 

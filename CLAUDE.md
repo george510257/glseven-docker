@@ -63,7 +63,7 @@ curl -I http://<容器名>.glseven.local:<原生端口>
 
 **`common/compose-list.sh` 是启动顺序的唯一数据源。** 它定义 `COMPOSE_FILES_BASE` / `_DEFERRED` / `_PORTAL`、`PLATFORM_SIT_ONLY_SERVICES` 与 Apple Silicon 的 observability 子集，`startup.sh`、`shutdown.sh` 共同消费。新增域只改这一个文件。时序：BASE（infra + observability）→ 等 MySQL healthy（120s 超时）→ DEFERRED（security + platform + apps）→ PORTAL。platform 在 local 启动时用 `config --services` 减去 `PLATFORM_SIT_ONLY_SERVICES`，不用 compose profiles。
 
-**nginx（portal）是唯一持有宿主端口的容器。** 发布 24 个端口 = 8080 共享入口（门户 + GitLab + 6 个原生服务）+ 8 个原生 HTTP 监听 + 15 条 stream 透明转发；其余 28 个服务 `ports:` 一律为空；宿主绑定地址由 profile 的 `PORT_BIND_IP` 控制（local 默认 `127.0.0.1`，sit 默认 `0.0.0.0`）。配置按容器拆分：HTTP vhost 在 `portal/conf/conf.d/<容器名>.conf`（每个有 HTTP 入口的容器一个，另有 `00-default-catchall.conf` 处理裸 IP 与共享端口兜底，`00-` 前缀不可去掉），TCP 在 `portal/conf/stream-conf.d/<容器名>.conf`（11 个文件覆盖 15 条 stream）。核心规则：**nginx 监听端口 = 容器原生端口**，客户端连接串零改动；门户与 GitLab 因 fnOS 占用 80，例外统一用 8080。
+**nginx（portal）是唯一持有宿主端口的容器。** 发布 24 个端口 = 8080 共享入口（门户 + GitLab + 5 个原生服务）+ 8 个原生 HTTP 监听 + 15 条 stream 透明转发；其余 28 个服务 `ports:` 一律为空；宿主绑定地址由 profile 的 `PORT_BIND_IP` 控制（local 默认 `127.0.0.1`，sit 默认 `0.0.0.0`）。配置按容器拆分：HTTP vhost 在 `portal/conf/conf.d/<容器名>.conf`（每个有 HTTP 入口的容器一个，另有 `00-default-catchall.conf` 处理裸 IP 与共享端口兜底，`00-` 前缀不可去掉），TCP 在 `portal/conf/stream-conf.d/<容器名>.conf`（9 个文件覆盖 15 条 stream）。核心规则：**nginx 监听端口 = 容器原生端口**，客户端连接串零改动；门户与 GitLab 因 fnOS 占用 80，例外统一用 8080。
 
 **stream 上游在启动期静态解析服务名**，所以 portal 必须最后一批启动；不要提前单独拉起 nginx，也不要把它从批次里拆出来。
 
@@ -94,6 +94,7 @@ curl -I http://<容器名>.glseven.local:<原生端口>
 - **共享 HTTP 端口**（3000 / 8080 / 8081）只绑定一次，按 `server_name` 分流；8080 同时承载门户与 GitLab（fnOS 占用 80 的标准替代）；裸 IP 直连由 `00-default-catchall.conf` 302 到门户。
 - **修改 `REDIS_PASSWORD`** 后需同时重建 `redis` 与 `moontv`（`REDIS_URL` 未做百分号编码，口令避免 `/ ? # % @ '` 和空格）。
 - **healthcheck 探针必须匹配镜像实际具备的工具**（部分镜像无 curl/wget，nginx 用 `bash /dev/tcp`；filebeat 用自带子命令）。compose 文件内的注释记录了每个探针的实测结论——改探针前先读。
+- **`gitlab.rb` 是文件级 bind mount**：`git pull` 替换 inode 后容器仍指向旧文件，经 git 更新后必须 `up -d --force-recreate gitlab`，再 `gitlab-ctl reconfigure`。
 - **资源上限与备份**：ES 堆 768m、Kafka 512m、Nexus 512m、Nacos 512m、Keycloak 512m、GitLab puma 1 worker / sidekiq 2、Redis 256mb allkeys-lru，未设硬 `mem_limit`；`backup.sh` 备份 MySQL/Mongo/GitLab config，保留 7 份，不备份 GitLab 仓库与日志/指标数据。
 - **YAML / nginx / 组件配置用 2 空格缩进；Bash 用 snake_case、变量加引号**，复用现有脚本里的数组与函数。
 - **`docs/superpowers/specs/` 与 `docs/superpowers/plans/`** 保存了已确认的设计结论（nginx 统一入口、配置审计修复、CI 与语义化发布）。重新讨论某个设计选择前先查：若干「看起来更合理」的备选方案已被明确否决并记录了理由。
