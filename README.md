@@ -249,7 +249,7 @@ IP 变化会使容器全量重建；数据卷按 `DOCKER_VOLUME` 子目录绑定
 | grafana | 172.18.4.2 → 172.18.2.2 | | moontv | 172.18.8.1 → 172.18.5.3 |
 | elk | 172.18.4.3 → 172.18.2.3 | | nginx | 172.18.10.1 → 172.18.6.1 |
 
-### 2026-12 迁移动：容器下线、管理台归位与 IP 重排
+### 2026-12 迁移表：容器下线、管理台归位与 IP 重排
 
 | 服务 | 旧 IP → 新 IP | | 服务 | 旧 IP → 新 IP |
 |---|---|---|---|---|
@@ -303,7 +303,7 @@ flush privileges;
 
 ### 统一账号：LDAP 目录导入（存量卷，2026-11-28）
 
-OpenLDAP 的 bootstrap LDIF 只在**空数据卷首次初始化**时自动导入；存量卷需手动执行一次。统一超级管理员为 `admin` / `admin123`（`uid=admin,ou=people,dc=glseven,dc=com`，属 `glseven-admins`），普通用户 `demo` / `Demo@2026`，均为开发默认口令，生产前必须修改。**各应用本地账号（Grafana admin、Open WebUI admin、Keycloak bootstrap、RabbitMQ admin 等）保持原样，不随 SSO 改动。**
+OpenLDAP 的 bootstrap LDIF 只在**空数据卷首次初始化**时自动导入；存量卷需手动执行一次。统一超级管理员为 `admin` / `admin123`（`uid=admin,ou=people,dc=glseven,dc=com`，属 `glseven-admins`），普通用户 `demo` / `Demo@2026`，均为开发默认口令，生产前必须修改。**各应用本地账号（Grafana admin、Keycloak bootstrap、RabbitMQ admin 等）保持原样，不随 SSO 改动。**
 
 ```bash
 # 迁移前备份（在测试服务器 31.100 执行）
@@ -324,7 +324,7 @@ docker exec openldap ldapsearch -x -LLL -D "cn=admin,dc=glseven,dc=com" -w admin
 
 ### 存量数据卷升级注意（2026-09 全量镜像升级）
 
-升级在首次 `bash startup.sh` 拉起时自动完成（MySQL 9.7 数据字典、Grafana 13 unified storage、Open WebUI DB 迁移、Elasticsearch 9.5 等均为自动且**不可逆**，拉起前请确认已有备份）：
+升级在首次 `bash startup.sh` 拉起时自动完成（MySQL 9.7 数据字典、Grafana 13 unified storage、Elasticsearch 9.5 等均为自动且**不可逆**，拉起前请确认已有备份）：
 
 1. **RabbitMQ**：升级前在旧容器执行一次 `docker exec rabbitmq rabbitmqctl enable_feature_flag all`（4.3 硬性前置）。
 2. **nacos**（库 nacos_devtest）：init 脚本只对全新初始化生效，存量库需手动执行 `infra/mysql/docker-entrypoint-initdb.d/nacos-mysql.sql` 末尾 3 张新表 DDL（pipeline_execution / ai_resource / ai_resource_version）；不执行则 v3.2 新功能不可用，核心功能不受影响。

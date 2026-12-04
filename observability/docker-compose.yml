@@ -177,8 +177,8 @@ services:
           memory: 128M
 
   filebeat:
-    # 日志采集器：把各容器日志送进 elk 的 logstash（5044）——补上「ELK 服务端就绪但无生产者」的缺口
-    # （2026-09-21 审查发现：此前全栈无任何 beats/logstash 客户端配置，Kibana 恒空）。
+    # 日志采集器：把各容器日志直写 elk:9200 的 Elasticsearch（Logstash 已关闭）——补上「ELK 服务端就绪但无生产者」的缺口
+    # （2026-09-21 审查发现：此前全栈无任何采集配置，Kibana 恒空）。
     # 与 elk 同属 observability 域（172.18.2.x），故可写 depends_on（跨 compose project 不行）。
     extends: *healthy
     image: docker.elastic.co/beats/filebeat:9.5.2
@@ -201,9 +201,9 @@ services:
     # 镜像无 shell/curl/wget（distroless 底座），无法用 bash /dev/tcp 或 curl 探测；
     # 改用 filebeat 自带的子命令（见下）。
     healthcheck:
-      # test output 会实际连接 output.logstash（elk:5044）并做握手探测——
+      # test output 会实际连接 output.elasticsearch（elk:9200）并做握手探测——
       # 这才是本容器「健康」的实际含义；test config 只校验 YAML 语法，
-      # 配置正确但连不上 logstash 时会假报 healthy（2026-09-22 修正）。
+      # 配置正确但连不上 ES 时会假报 healthy（2026-09-22 修正）。
       test: ["CMD", "filebeat", "test", "output", "--strict.perms=false"]
       interval: 30s
       timeout: 10s

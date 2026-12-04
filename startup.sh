@@ -82,12 +82,22 @@ start_compose_group() {
   if [[ "$group" == "platform" ]] && ! profile_includes_devops; then
     echo "Skipping sit-only services (${PLATFORM_SIT_ONLY_SERVICES[*]})..."
     compose -f "${group}/docker-compose.yml" rm -sf "${PLATFORM_SIT_ONLY_SERVICES[@]}" >/dev/null 2>&1 || true
+    local service_list
+    if ! service_list="$(compose -f "${group}/docker-compose.yml" config --services)"; then
+      echo "Error: 无法解析 ${group} 的服务清单，拒绝继续（避免误启动 sit-only 服务）。" >&2
+      exit 1
+    fi
     while IFS= read -r svc; do
+      [ -n "$svc" ] || continue
       case " ${PLATFORM_SIT_ONLY_SERVICES[*]} " in
         *" $svc "*) ;;
         *) services+=("$svc") ;;
       esac
-    done < <(compose -f "${group}/docker-compose.yml" config --services)
+    done <<< "$service_list"
+    if [ "${#services[@]}" -eq 0 ]; then
+      echo "Error: ${group} 服务清单为空，拒绝继续（否则会启动全部服务，含 sit-only）。" >&2
+      exit 1
+    fi
   fi
 
   compose -f "${group}/docker-compose.yml" up -d --remove-orphans "${services[@]}"

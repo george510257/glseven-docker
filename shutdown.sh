@@ -51,8 +51,8 @@ compose() {
   docker compose --env-file "$PROFILE_FILE" "$@"
 }
 
-# 关闭顺序：BASE + DEFERRED + DEVOPS + PORTAL 的逆序。DEVOPS 无条件加入，
-# 避免档案从 sit 切到 local 后 GitLab/Runner 残留。
+# 关闭顺序：BASE + DEFERRED + PORTAL 的逆序。GitLab/Runner 属 platform，随 down 一并清理；
+# 旧 devops project 的残留由 cleanup_legacy_containers 兜底。
 stop_all() {
   local -a groups=("$@")
   local i group

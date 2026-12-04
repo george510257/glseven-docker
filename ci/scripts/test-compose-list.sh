@@ -16,6 +16,7 @@ fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 grep -q 'PLATFORM_SIT_ONLY_SERVICES' "$ROOT/startup.sh" || fail "startup.sh 未使用排除名单"
 grep -q 'config --services' "$ROOT/startup.sh" || fail "startup.sh 未动态求服务清单"
 grep -q 'rm -sf' "$ROOT/startup.sh" || fail "startup.sh 未清理 sit 残留"
+grep -q '服务清单为空' "$ROOT/startup.sh" || fail "startup.sh 缺少空清单 fail-fast（否则会启动全部 platform）"
 ! grep -q '^    profiles:' "$ROOT/platform/docker-compose.yml" ||
   fail "platform compose 不应使用 compose profiles"
 
