@@ -260,6 +260,14 @@ IP 变化会使容器全量重建；数据卷按 `DOCKER_VOLUME` 子目录绑定
 
 已下线：ollama、open-webui、apisix、etcd。升级前建议先 `bash shutdown.sh`，再 `bash startup.sh`：启动前置清理会按旧 compose project 标签删除被搬走/退役的容器，避免同名或同 IP 冲突。宿主不再使用的数据目录 `$DOCKER_VOLUME/{etcd,open-webui,ollama}` 可手工删除。runner 的 `config.toml` 需把 `extra_hosts` 改为 `gitlab.glseven.local:172.18.6.1` 并 `docker restart gitlab-runner`；若自动部署报“旧 devops project 的 GitLab”，说明尚未手工迁移，先按本节完成一次。
 
+自动清理未生效时的兜底：
+
+```bash
+docker rm -f apisix etcd ollama open-webui 2>/dev/null || true
+docker compose --env-file .env.sit -f infra/docker-compose.yml down --remove-orphans   # 旧 adminer/mongo-express 属旧 infra project
+bash startup.sh --profile sit
+```
+
 ### 2026-09-21 审查修复的两项存量迁移（升级前必读）
 
 **1. mongo 启用认证 → 存量无认证卷会锁死**
