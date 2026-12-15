@@ -32,7 +32,7 @@ docker exec gitlab cat /etc/gitlab/initial_root_password
 ```bash
 docker exec gitlab-runner gitlab-runner register \
   --non-interactive --url http://gitlab:8080 --token <glrt-...> \
-  --executor docker --docker-image docker:29.10.0-cli --tag-list sit
+  --executor docker --docker-image docker:28.5.2-cli --tag-list sit
 ```
 
 3. 编辑 `/vol1/1000/docker_volume/gitlab-runner/config/config.toml`，确认：
@@ -44,7 +44,7 @@ concurrent = 1
   url = "http://gitlab:8080"
   executor = "docker"
   [runners.docker]
-    image = "docker:29.10.0-cli"
+    image = "docker:28.5.2-cli"
     network_mode = "glseven"
     pull_policy = ["if-not-present"]
     extra_hosts = ["gitlab.glseven.local:172.18.6.1"]
@@ -70,6 +70,8 @@ docker run --rm --network glseven --add-host gitlab.glseven.local:172.18.6.1 \
 ```
 
 说明：`extra_hosts` 让作业容器解析 GitLab 外部域名（`CI_REPOSITORY_URL` 依赖它）；三个 volume 必须按宿主原路径挂载，否则 compose 的相对路径挂载会失效并触发全量重建。
+
+> **compose 版本必须与宿主一致**（作业镜像内置版本 = 宿主 `docker compose version`，当前均为 v2.40.3，对应 `docker:28.5.2-cli`；`docker:29.x` 内置 v5.7.1）。compose 的 config-hash 算法随大版本变化：作业内版本与容器创建版本不同时，`up -d` 会把每个服务判为「配置漂移」逐个重建——包括 GitLab，于是作业结果回报失败、流水线永远停在 running（resource_group `sit` 被占，后续部署排队）。`ci/deploy-sit.sh` 部署前会用容器 label `com.docker.compose.version` 做一致性检查并直接失败；宿主升级 compose 后须同步改 `.gitlab-ci.yml` 的 `image` 标签，并在宿主跑一次 `startup.sh` 归一化已有容器。
 
 ### 1.4 宿主 Docker 允许 Nexus registry
 

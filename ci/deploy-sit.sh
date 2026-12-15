@@ -47,6 +47,22 @@ if [[ "$DRY_RUN" != "1" ]] && command -v docker >/dev/null 2>&1; then
   fi
 fi
 
+# compose 版本守卫：config-hash 算法随 compose 版本变化，作业内版本与创建容器时的
+# 版本不同时，`up -d` 会把全部容器判为配置漂移并重建（含 GitLab——作业结果回报
+# 失败，流水线卡在 running）。版本一致是硬约束：宿主升级 compose 后同步改镜像标签。
+if [[ "$DRY_RUN" != "1" ]] && command -v docker >/dev/null 2>&1; then
+  job_compose_version="$(docker compose version --short 2>/dev/null || true)"
+  job_compose_version="${job_compose_version#v}"
+  for container in mysql nginx; do
+    container_compose_version="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.version"}}' "$container" 2>/dev/null || true)"
+    [[ -n "$container_compose_version" && -n "$job_compose_version" ]] || continue
+    if [[ "$container_compose_version" != "$job_compose_version" ]]; then
+      echo "Error: 作业内 docker compose 为 ${job_compose_version}，但容器 ${container} 由 ${container_compose_version} 创建；版本不一致会触发全量重建（含 GitLab）。请让 .gitlab-ci.yml 的 image 与宿主 compose 版本一致后重试。" >&2
+      exit 1
+    fi
+  done
+fi
+
 run bash "$DEPLOY_DIR/startup.sh" --profile sit
 run docker exec nginx nginx -t
 run docker exec nginx nginx -s reload

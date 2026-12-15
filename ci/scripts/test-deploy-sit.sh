@@ -26,6 +26,7 @@ grep -q 'deploy:sit:rollback' "$ROOT/.gitlab-ci.yml" || fail "缺少回滚作业
 grep -q 'platform/docker-compose.yml' "$ROOT/.gitlab-ci.yml" || fail "缺少 platform changes 规则"
 grep -q 'platform/env/gitlab.env' "$ROOT/.gitlab-ci.yml" || fail "changes 应覆盖 gitlab.env"
 grep -q 'com.docker.compose.project' "$ROOT/ci/deploy-sit.sh" || fail "deploy-sit 缺少旧 devops 迁移守卫"
+grep -q 'com.docker.compose.version' "$ROOT/ci/deploy-sit.sh" || fail "deploy-sit 缺少 compose 版本守卫"
 grep -q 'when: never' "$ROOT/.gitlab-ci.yml" || fail "GitLab 定义变更必须 when: never"
 
 grep -Fq -- '--filter network=glseven' "$ROOT/ci/smoke-test.sh" ||

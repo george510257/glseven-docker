@@ -10,7 +10,12 @@ variables:
 default:
   # 镜像基于 Alpine：无 bash/curl；Runner 在 before_script 之前就选定了 /bin/sh，
   # 作业体只调用 bash 脚本，不内联 bashism。
-  image: docker:29.10.0-cli
+  #
+  # 版本必须与 SIT 宿主的 docker compose 一致（legion: v2.40.3）：
+  # compose 的 config-hash 算法随版本变化，作业内版本与容器创建版本不同时
+  # `up -d` 会把全部容器判为配置漂移并重建——包括 GitLab，作业结果回报失败、
+  # 流水线卡在 running。docker:29.x 内置 compose v5.7.1，docker:28.5.2 内置 v2.40.3。
+  image: docker:28.5.2-cli
   before_script:
     - apk add --no-cache bash git curl
 
