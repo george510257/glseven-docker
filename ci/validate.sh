@@ -37,7 +37,7 @@ if [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ] &&
   git cat-file -e "$CI_MERGE_REQUEST_DIFF_BASE_SHA^{commit}" 2>/dev/null; then
   git diff --check "$CI_MERGE_REQUEST_DIFF_BASE_SHA" HEAD
 elif [ -n "${CI_COMMIT_BEFORE_SHA:-}" ] &&
-  ! printf '%s' "$CI_COMMIT_BEFORE_SHA" | grep -qx '0*' &&
+  ! [[ "$CI_COMMIT_BEFORE_SHA" =~ ^0*$ ]] &&
   git cat-file -e "$CI_COMMIT_BEFORE_SHA^{commit}" 2>/dev/null; then
   git diff --check "$CI_COMMIT_BEFORE_SHA" HEAD
 else

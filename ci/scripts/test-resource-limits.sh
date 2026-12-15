@@ -17,13 +17,15 @@ grep -Fq -- 'maxmemory 256mb' "$ROOT/infra/redis/redis.conf" || fail "Redis maxm
 grep -Fq -- 'maxmemory-policy allkeys-lru' "$ROOT/infra/redis/redis.conf" || fail "Redis 淘汰策略缺失"
 
 # 有 Docker CLI 时补一层渲染断言，降低与 YAML 写法的耦合。
+# 断言用 [[ == *子串* ]] 而非 printf | grep -q：pipefail 下 grep 命中即退出会让
+# printf 的后续写入收到 SIGPIPE，整条管道返回 141，断言随机假失败（CI 已实测）。
 if command -v docker >/dev/null 2>&1; then
   rendered="$(docker compose --env-file "$ROOT/.env.local.example" -f "$ROOT/observability/docker-compose.yml" config 2>/dev/null || true)"
-  printf '%s\n' "$rendered" | grep -Fq 'Xms768m -Xmx768m' || fail "渲染后 ES 堆上限缺失"
+  [[ "$rendered" == *'Xms768m -Xmx768m'* ]] || fail "渲染后 ES 堆上限缺失"
   infra_rendered="$(docker compose --env-file "$ROOT/.env.local.example" -f "$ROOT/infra/docker-compose.yml" config 2>/dev/null || true)"
   # 运行参数在 redis.conf（只读挂载），compose 只保留 --requirepass。
-  printf '%s\n' "$infra_rendered" | grep -Fq 'redis.conf' || fail "渲染后缺少 redis.conf 参数"
-  printf '%s\n' "$infra_rendered" | grep -Fq -- '--requirepass' || fail "渲染后 Redis 口令参数缺失"
+  [[ "$infra_rendered" == *redis.conf* ]] || fail "渲染后缺少 redis.conf 参数"
+  [[ "$infra_rendered" == *--requirepass* ]] || fail "渲染后 Redis 口令参数缺失"
 fi
 
 printf 'resource limit tests: OK\n'

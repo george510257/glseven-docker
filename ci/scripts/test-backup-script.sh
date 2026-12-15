@@ -5,7 +5,7 @@ fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
 bash -n "$ROOT/backup.sh" || fail "backup.sh 语法"
 out="$(bash "$ROOT/backup.sh" --help 2>&1)" || fail "backup.sh --help 必须退出 0"
-printf '%s\n' "$out" | grep -q 'Usage:' || fail "--help 缺少 Usage"
+[[ "$out" == *Usage:* ]] || fail "--help 缺少 Usage"
 
 # shellcheck source=../../backup.sh
 source "$ROOT/backup.sh"
