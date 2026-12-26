@@ -5,7 +5,8 @@
 #                          特别保护 rabbitmq 的 .erlang.cookie（erlang 强制要求 600 且属主为容器
 #                          内 rabbitmq uid=999，宽权限会导致 BOOT FAILED）。
 #                          并把 .env 收紧为 600（含全部组件凭据，不得因 go+rX 递归放权泄露）。
-# 2. ensure_profile_file   校验 .env.<profile> 存在且含全部必填键（见 PROFILE_REQUIRED_KEYS），并 chmod 600。
+# 2. ensure_profile_file   校验 .env.<profile> 存在且含全部必填键（见 PROFILE_REQUIRED_KEYS），chmod 600，
+#                          并对弱口令/全网卡发布/过渡期 tracked 明文告警（SECURITY_STRICT=1 阻断）。
 # 3. ensure_max_map_count  Linux 上保证 vm.max_map_count ≥ 262144（Elasticsearch bootstrap 硬性
 #                          要求，fnOS/Debian 默认 65530），过低则 sysctl -w 并持久化 /etc/sysctl.conf。
 # 4. clean_orphan_bridges  删除孤儿 docker 网桥（接口 br-<id> 存在但对应 network 已被删除）：
@@ -46,6 +47,29 @@ PROFILE_REQUIRED_KEYS=(
   GRAFANA_ADMIN_PASSWORD
   XXL_JOB_ACCESS_TOKEN
   KEYCLOAK_ADMIN_PASSWORD
+  MYSQL_ROOT_PASSWORD
+  MYSQL_XXL_PASSWORD
+  MYSQL_NACOS_PASSWORD
+  MYSQL_KEYCLOAK_PASSWORD
+  MYSQL_EXPORTER_PASSWORD
+  MONGO_ROOT_USERNAME
+  MONGO_ROOT_PASSWORD
+  MONGO_EXPRESS_USERNAME
+  MONGO_EXPRESS_PASSWORD
+  RABBITMQ_DEFAULT_USER
+  RABBITMQ_DEFAULT_PASS
+  LDAP_ADMIN_PASSWORD
+  LDAP_ADMIN_PASSWORD_HASH
+  NACOS_SERVICE_PASSWORD
+  NACOS_AUTH_TOKEN
+  NACOS_AUTH_IDENTITY_KEY
+  NACOS_AUTH_IDENTITY_VALUE
+  PHPLDAPADMIN_APP_KEY
+  MOONTV_USERNAME
+  MOONTV_PASSWORD
+  KEYCLOAK_CLIENT_SECRET_GRAFANA
+  KEYCLOAK_CLIENT_SECRET_GITLAB
+  KEYCLOAK_CLIENT_SECRET_PORTAINER
 )
 
 preflight_on_linux() { [ "$(uname -s)" = "Linux" ]; }
@@ -79,6 +103,78 @@ fix_dir_permissions() {
 }
 
 # 2) 配置档案校验（PROFILE_FILE 由 startup.sh / shutdown.sh 选择并导出）
+#    安全告警只读解析 profile（不 source、不打印值）：默认 WARN 不阻断，SECURITY_STRICT=1 fail-closed。
+warn_insecure_profile() {
+  local profile="${PROFILE_FILE:-}"
+  local root="${SCRIPT_DIR:-}"
+  local warnings=0 pair key weak rel
+  local q="[\"']?"
+  local secret_pattern='^[[:space:]]*(export[[:space:]]+)?["]?[A-Za-z0-9_.-]*(password|secret|token|app_key|pass|bindcredential)["]?[[:space:]]*[=:][[:space:]]*[^[:space:]]'
+  local -a tracked_files=(
+    infra/env/mysql.env
+    infra/env/mongo.env
+    infra/env/rabbitmq.env
+    security/env/openldap.env
+    security/env/phpldapadmin.env
+    security/env/keycloak.env
+    platform/env/nacos.env
+    platform/env/mongo-express.env
+    platform/env/gitlab.env
+    apps/env/moontv.env
+    observability/mysqld-exporter/conf/my.cnf
+    infra/rabbitmq/conf.d/10-ldap.conf
+    security/keycloak/import/glseven-realm.json
+    observability/grafana/conf/config/grafana.ini
+    security/openldap/bootstrap/admin-entry.ldif
+  )
+  [ -n "$profile" ] && [ -f "$profile" ] || return 0
+
+  if grep -qE "^[[:space:]]*(export[[:space:]]+)?PORT_BIND_IP=${q}(0\\.0\\.0\\.0|::)${q}([[:space:]]|\$)" "$profile"; then
+    echo "WARN: PORT_BIND_IP 绑定全部网卡，portal 将向所有网卡发布 24 个宿主端口；建议宿主防火墙限制或改 127.0.0.1"
+    warnings=$((warnings + 1))
+  fi
+
+  for pair in \
+    "REDIS_PASSWORD=glseven_redis_2024" \
+    "GRAFANA_ADMIN_PASSWORD=admin" \
+    "XXL_JOB_ACCESS_TOKEN=default_token" \
+    "KEYCLOAK_ADMIN_PASSWORD=glseven_keycloak_2026" \
+    "MYSQL_ROOT_PASSWORD=root" \
+    "MYSQL_XXL_PASSWORD=xxl_job" \
+    "MYSQL_NACOS_PASSWORD=nacos" \
+    "MYSQL_KEYCLOAK_PASSWORD=keycloak" \
+    "MYSQL_EXPORTER_PASSWORD=exporter" \
+    "MONGO_ROOT_PASSWORD=root" \
+    "MONGO_EXPRESS_PASSWORD=admin" \
+    "RABBITMQ_DEFAULT_PASS=admin" \
+    "LDAP_ADMIN_PASSWORD=admin" \
+    "NACOS_SERVICE_PASSWORD=nacos" \
+    "MOONTV_PASSWORD=admin"; do
+    key="${pair%%=*}"
+    weak="${pair#*=}"
+    if grep -qE "^[[:space:]]*(export[[:space:]]+)?${key}=${q}${weak}${q}([[:space:]]|\$)" "$profile"; then
+      echo "WARN: $key uses an insecure default value in $profile"
+      warnings=$((warnings + 1))
+    fi
+  done
+
+  # 过渡期：tracked 文件仍含明文凭据时告警（只看赋值行、忽略 #/; 注释，不打印值）。
+  if [ -n "$root" ]; then
+    for rel in "${tracked_files[@]}"; do
+      [ -f "$root/$rel" ] || continue
+      if grep -qiE "$secret_pattern" "$root/$rel"; then
+        echo "WARN: tracked file $rel still contains plaintext credentials"
+        warnings=$((warnings + 1))
+      fi
+    done
+  fi
+
+  if [ "$warnings" -gt 0 ] && [ "${SECURITY_STRICT:-0}" = "1" ]; then
+    echo "Error: insecure profile settings detected (SECURITY_STRICT=1)" >&2
+    exit 1
+  fi
+}
+
 ensure_profile_file() {
   if [ -z "${PROFILE_FILE:-}" ]; then
     echo "Error: PROFILE_FILE is not set (internal)" >&2
@@ -98,6 +194,7 @@ ensure_profile_file() {
     fi
   done
   chmod 600 "$PROFILE_FILE" 2>/dev/null || echo "WARN: chmod 600 $PROFILE_FILE failed, continuing..."
+  warn_insecure_profile
 }
 
 # 3) vm.max_map_count（仅过低时修改；已达标则跳过，重复执行无害）

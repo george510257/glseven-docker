@@ -92,7 +92,10 @@ assert_eq \
   SCRIPT_DIR="$TMP_ROOT/preflight-profile"
   mkdir -p "$SCRIPT_DIR"
   PROFILE_FILE="$SCRIPT_DIR/.env.local"
-  printf 'DOCKER_VOLUME=/tmp/glseven\nDOCKER_ROOT_DIR=/tmp/docker-root\nREDIS_PASSWORD=x\nPORT_BIND_IP=127.0.0.1\nGRAFANA_ADMIN_PASSWORD=admin\nXXL_JOB_ACCESS_TOKEN=t\nKEYCLOAK_ADMIN_PASSWORD=k\n' > "$PROFILE_FILE"
+  : > "$PROFILE_FILE"
+  for key in "${PROFILE_REQUIRED_KEYS[@]}"; do
+    printf '%s=x\n' "$key" >> "$PROFILE_FILE"
+  done
   # shellcheck source=../../common/preflight.sh
   source "$ROOT_DIR/common/preflight.sh"
   ensure_profile_file >/dev/null
