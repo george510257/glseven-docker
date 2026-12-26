@@ -27,10 +27,11 @@ for svc in node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporte
   grep -q " $svc" "$ROOT/common/check-consistency.sh" || fail "INTERNAL_ONLY 缺少 $svc"
   grep -q " $svc" "$ROOT/common/compose-list.sh" || fail "Apple Silicon 白名单缺少 $svc"
 done
-MYSQL_CNF="$ROOT/observability/mysqld-exporter/conf/my.cnf"
-[ -s "$MYSQL_CNF" ] || fail "缺少 mysqld-exporter my.cnf"
-grep -q '^user=exporter$' "$MYSQL_CNF" || fail "my.cnf 缺少 exporter 用户"
-grep -q './mysqld-exporter/conf/my.cnf:/etc/mysqld-exporter/my.cnf:ro' "$OBS" || fail "mysqld-exporter my.cnf 未挂载"
+MYSQL_CNF="$ROOT/observability/mysqld-exporter/conf/my.cnf.tmpl"
+[ -s "$MYSQL_CNF" ] || fail "缺少 mysqld-exporter my.cnf.tmpl"
+grep -q '^user=exporter$' "$MYSQL_CNF" || fail "my.cnf.tmpl 缺少 exporter 用户"
+grep -q '^password=\${MYSQL_EXPORTER_PASSWORD}$' "$MYSQL_CNF" || fail "my.cnf.tmpl 缺少 profile 密码占位符"
+grep -qF 'runtime/mysqld-exporter/my.cnf:/etc/mysqld-exporter/my.cnf:ro' "$OBS" || fail "mysqld-exporter 未挂载运行时渲染的 my.cnf"
 pass "exporters present"
 
 PROM="$ROOT/observability/prometheus/conf/prometheus.yml"

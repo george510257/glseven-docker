@@ -42,6 +42,8 @@ services:
     hostname: grafana
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      # OAuth client secret 来自 gitignored profile；:? 在缺失/为空时让启动直接失败。
+      GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET_GRAFANA:?KEYCLOAK_CLIENT_SECRET_GRAFANA is required (set it in the active profile)}
     volumes:
       - ./grafana/conf/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/conf/dashboards:/var/lib/grafana/dashboards:ro
@@ -112,7 +114,7 @@ services:
     hostname: mysqld-exporter
     command: ["--config.my-cnf=/etc/mysqld-exporter/my.cnf"]
     volumes:
-      - ./mysqld-exporter/conf/my.cnf:/etc/mysqld-exporter/my.cnf:ro
+      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/runtime/mysqld-exporter/my.cnf:/etc/mysqld-exporter/my.cnf:ro
     networks:
       glseven:
         ipv4_address: 172.18.2.7
@@ -147,7 +149,7 @@ services:
     container_name: mongodb-exporter
     hostname: mongodb-exporter
     environment:
-      MONGODB_URI: "mongodb://root:root@mongo:27017"
+      MONGODB_URI: "mongodb://${MONGO_ROOT_USERNAME:?MONGO_ROOT_USERNAME is required (set it in the active profile)}:${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD is required (set it in the active profile)}@mongo:27017"
     command: ["--collect-all"]
     networks:
       glseven:

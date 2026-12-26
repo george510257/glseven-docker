@@ -10,13 +10,28 @@ source "$ROOT/common/preflight.sh"
 
 [ -f "$file" ] || fail "missing $file"
 grep -q '^NACOS_AUTH_ENABLE=true$' "$file" || fail "NACOS_AUTH_ENABLE must be true"
-for key in NACOS_AUTH_TOKEN NACOS_AUTH_IDENTITY_KEY NACOS_AUTH_IDENTITY_VALUE; do
-  grep -qE "^${key}=.+" "$file" || fail "$key is missing"
+for key in NACOS_AUTH_TOKEN NACOS_AUTH_IDENTITY_KEY NACOS_AUTH_IDENTITY_VALUE MYSQL_SERVICE_PASSWORD; do
+  if grep -qE "^[[:space:]]*(export[[:space:]]+)?${key}=" "$file"; then
+    fail "$file must not define plaintext $key"
+  fi
+done
+
+compose="$(cat "$ROOT/platform/docker-compose.yml")"
+for needle in \
+  'MYSQL_SERVICE_PASSWORD: ${NACOS_SERVICE_PASSWORD:?' \
+  'NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN:?' \
+  'NACOS_AUTH_IDENTITY_KEY: ${NACOS_AUTH_IDENTITY_KEY:?' \
+  'NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE:?'; do
+  case "$compose" in
+    *"$needle"*) ;;
+    *) fail "platform compose must inject nacos setting: $needle" ;;
+  esac
 done
 
 if [ -z "${1:-}" ]; then
   tmp="$(mktemp)"
-  grep -v '^NACOS_AUTH_IDENTITY_VALUE=' "$file" > "$tmp"
+  cat "$file" > "$tmp"
+  printf 'NACOS_AUTH_TOKEN=leaked-value\n' >> "$tmp"
   if bash "$0" "$tmp" >/dev/null 2>&1; then
     rm -f "$tmp"
     fail "mutated nacos.env must fail the assertion"

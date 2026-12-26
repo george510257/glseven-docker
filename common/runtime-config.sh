@@ -13,6 +13,7 @@ RUNTIME_PASSTHROUGH_VARS="username"
 # startup.sh 先解析 DOCKER_VOLUME 再 source 本文件；:- 兜底只避免测试提前 source 时触发 set -u。
 RUNTIME_RENDER_ITEMS=(
   "infra/rabbitmq/conf.d/10-ldap.conf.tmpl|${DOCKER_VOLUME:-}/runtime/rabbitmq/10-ldap.conf|999:999"
+  "observability/mysqld-exporter/conf/my.cnf.tmpl|${DOCKER_VOLUME:-}/runtime/mysqld-exporter/my.cnf|65534:65534"
 )
 
 # 从 $PROFILE_FILE 读取 KEY= 的值（去首尾引号）；缺失/空返回非零。

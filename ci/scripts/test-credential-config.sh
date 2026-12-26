@@ -125,6 +125,82 @@ assert_contains "$compose" 'runtime/rabbitmq/10-ldap.conf:/etc/rabbitmq/conf.d/1
 assert_not_contains "$compose" './rabbitmq/conf.d:/etc/rabbitmq/conf.d' \
   "rabbitmq must not mount tracked conf.d directory"
 
+# ---- observability / platform compose 注入与 env 收口 ----
+obs_compose="$(cat "$ROOT/observability/docker-compose.yml")"
+assert_contains "$obs_compose" 'GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET_GRAFANA:?' \
+  "grafana must inject OAuth client secret from profile"
+assert_not_contains "$obs_compose" 'root:root' \
+  "observability compose must not contain default root:root credential"
+assert_contains "$obs_compose" 'MONGODB_URI: "mongodb://${MONGO_ROOT_USERNAME:?' \
+  "mongodb-exporter URI must use MONGO_ROOT_USERNAME"
+assert_contains "$obs_compose" ':${MONGO_ROOT_PASSWORD:?' \
+  "mongodb-exporter URI must use MONGO_ROOT_PASSWORD"
+assert_contains "$obs_compose" '@mongo:27017"' \
+  "mongodb-exporter URI must target mongo:27017"
+assert_contains "$obs_compose" 'runtime/mysqld-exporter/my.cnf:/etc/mysqld-exporter/my.cnf:ro' \
+  "mysqld-exporter must mount rendered runtime my.cnf"
+assert_not_contains "$obs_compose" './mysqld-exporter/conf/my.cnf:/etc/mysqld-exporter/my.cnf:ro' \
+  "mysqld-exporter must not mount tracked template"
+
+grafana_ini="$(cat "$ROOT/observability/grafana/conf/config/grafana.ini")"
+assert_not_contains "$grafana_ini" 'client_secret' \
+  "grafana.ini must not contain plaintext client_secret"
+assert_not_contains "$grafana_ini" 'd348f0c97b724c003df3d8cf565c846c' \
+  "grafana.ini must not contain default OAuth secret"
+
+[ ! -e "$ROOT/observability/mysqld-exporter/conf/my.cnf" ] ||
+  fail "mysqld-exporter my.cnf must be replaced by my.cnf.tmpl"
+mycnf_tmpl="$ROOT/observability/mysqld-exporter/conf/my.cnf.tmpl"
+[ -f "$mycnf_tmpl" ] || fail "missing my.cnf.tmpl"
+mycnf_content="$(cat "$mycnf_tmpl")"
+assert_contains "$mycnf_content" 'password=${MYSQL_EXPORTER_PASSWORD}' \
+  "my.cnf.tmpl must use MYSQL_EXPORTER_PASSWORD placeholder"
+assert_not_contains "$mycnf_content" 'password=exporter' \
+  "my.cnf.tmpl must not contain default password"
+
+platform_compose="$(cat "$ROOT/platform/docker-compose.yml")"
+for needle in \
+  'ME_CONFIG_BASICAUTH_USERNAME: ${MONGO_EXPRESS_USERNAME:?' \
+  'ME_CONFIG_BASICAUTH_PASSWORD: ${MONGO_EXPRESS_PASSWORD:?' \
+  'ME_CONFIG_MONGODB_ADMINUSERNAME: ${MONGO_ROOT_USERNAME:?' \
+  'ME_CONFIG_MONGODB_ADMINPASSWORD: ${MONGO_ROOT_PASSWORD:?'; do
+  assert_contains "$platform_compose" "$needle" "platform compose must inject $needle"
+done
+for needle in \
+  'MYSQL_SERVICE_PASSWORD: ${NACOS_SERVICE_PASSWORD:?' \
+  'NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN:?' \
+  'NACOS_AUTH_IDENTITY_KEY: ${NACOS_AUTH_IDENTITY_KEY:?' \
+  'NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE:?'; do
+  assert_contains "$platform_compose" "$needle" "platform compose must inject $needle"
+done
+assert_contains "$platform_compose" 'GITLAB_OIDC_SECRET: ${KEYCLOAK_CLIENT_SECRET_GITLAB:?' \
+  "gitlab must inject OIDC secret from profile"
+assert_contains "$platform_compose" 'XXL_DB_PASSWORD: ${MYSQL_XXL_PASSWORD:?' \
+  "xxl-job-admin must inject DB password from profile"
+assert_contains "$platform_compose" 'XXL_JOB_ACCESS_TOKEN: ${XXL_JOB_ACCESS_TOKEN:-default_token}' \
+  "xxl-job-admin must keep access token injection for now"
+
+no_plaintext_env_key() {
+  local file="$1" key="$2"
+  if grep -qE "^[[:space:]]*(export[[:space:]]+)?${key}=" "$ROOT/$file"; then
+    fail "$file must not define plaintext $key"
+  fi
+}
+for key in ME_CONFIG_BASICAUTH_USERNAME ME_CONFIG_BASICAUTH_PASSWORD \
+  ME_CONFIG_MONGODB_ADMINUSERNAME ME_CONFIG_MONGODB_ADMINPASSWORD; do
+  no_plaintext_env_key platform/env/mongo-express.env "$key"
+done
+for key in MYSQL_SERVICE_PASSWORD NACOS_AUTH_IDENTITY_KEY NACOS_AUTH_IDENTITY_VALUE NACOS_AUTH_TOKEN; do
+  no_plaintext_env_key platform/env/nacos.env "$key"
+done
+no_plaintext_env_key platform/env/gitlab.env GITLAB_OIDC_SECRET
+
+xxl_props="$(cat "$ROOT/platform/xxl-job-admin/application.properties")"
+assert_contains "$xxl_props" 'spring.datasource.password=${XXL_DB_PASSWORD}' \
+  "xxl-job properties must use XXL_DB_PASSWORD placeholder"
+assert_not_contains "$xxl_props" 'spring.datasource.password=xxl_job' \
+  "xxl-job properties must not contain default DB password"
+
 # ---- 渲染冒烟：profile → runtime/rabbitmq/10-ldap.conf ----
 # shellcheck source=../../common/preflight.sh
 source "$ROOT/common/preflight.sh"
@@ -135,18 +211,24 @@ export SCRIPT_DIR DOCKER_VOLUME
 source "$ROOT/common/runtime-config.sh"
 
 expected_item="infra/rabbitmq/conf.d/10-ldap.conf.tmpl|${DOCKER_VOLUME}/runtime/rabbitmq/10-ldap.conf|999:999"
+expected_mycnf_item="observability/mysqld-exporter/conf/my.cnf.tmpl|${DOCKER_VOLUME}/runtime/mysqld-exporter/my.cnf|65534:65534"
 item_found=0
+mycnf_item_found=0
 for item in ${RUNTIME_RENDER_ITEMS[@]+"${RUNTIME_RENDER_ITEMS[@]}"}; do
   [ "$item" = "$expected_item" ] && item_found=1
+  [ "$item" = "$expected_mycnf_item" ] && mycnf_item_found=1
 done
 [ "$item_found" -eq 1 ] || fail "RUNTIME_RENDER_ITEMS missing $expected_item"
+[ "$mycnf_item_found" -eq 1 ] || fail "RUNTIME_RENDER_ITEMS missing $expected_mycnf_item"
 
 profile="$tmp/.env.test"
 ldap_password='Ld4p&s3cr3t/x@z:w#1%2$9'
+exporter_password='exporter&s3cr3t/x@z:w#1%2$9'
 {
   for key in "${PROFILE_REQUIRED_KEYS[@]}"; do
     case "$key" in
       LDAP_ADMIN_PASSWORD) printf 'LDAP_ADMIN_PASSWORD=%s\n' "$ldap_password" ;;
+      MYSQL_EXPORTER_PASSWORD) printf 'MYSQL_EXPORTER_PASSWORD=%s\n' "$exporter_password" ;;
       *) printf '%s=test-%s\n' "$key" "$key" ;;
     esac
   done
@@ -166,6 +248,21 @@ case "$stripped" in
   *'${'*) fail "rendered LDAP config contains unresolved placeholders" ;;
 esac
 
+mysqld_cnf="$DOCKER_VOLUME/runtime/mysqld-exporter/my.cnf"
+[ -f "$mysqld_cnf" ] || fail "missing rendered mysqld-exporter config $mysqld_cnf"
+mysqld_rendered="$(cat "$mysqld_cnf")"
+assert_contains "$mysqld_rendered" "password=$exporter_password" \
+  "rendered mysqld-exporter config must contain MYSQL_EXPORTER_PASSWORD"
+assert_contains "$mysqld_rendered" 'user=exporter' \
+  "rendered mysqld-exporter config must keep exporter user"
+assert_contains "$mysqld_rendered" 'host=mysql' \
+  "rendered mysqld-exporter config must keep mysql host"
+assert_contains "$mysqld_rendered" 'port=3306' \
+  "rendered mysqld-exporter config must keep 3306 port"
+case "$mysqld_rendered" in
+  *'${'*) fail "rendered mysqld-exporter config contains unresolved placeholders" ;;
+esac
+
 file_mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 probe="$tmp/.mode-probe"
 : > "$probe"
@@ -173,6 +270,8 @@ chmod 600 "$probe" 2>/dev/null || true
 if [ "$(file_mode "$probe")" = "600" ]; then
   [ "$(file_mode "$rendered_file")" = "600" ] ||
     fail "rendered LDAP config mode must be 600, got $(file_mode "$rendered_file")"
+  [ "$(file_mode "$mysqld_cnf")" = "600" ] ||
+    fail "rendered mysqld-exporter config mode must be 600, got $(file_mode "$mysqld_cnf")"
 else
   printf 'NOTE: chmod is a no-op on this filesystem; skipping mode assertion\n'
 fi

@@ -28,6 +28,12 @@ services:
     hostname: nacos
     env_file:
       - env/nacos.env
+    environment:
+      # 凭据来自 gitignored profile；:? 在缺失/为空时让启动直接失败。
+      MYSQL_SERVICE_PASSWORD: ${NACOS_SERVICE_PASSWORD:?NACOS_SERVICE_PASSWORD is required (set it in the active profile)}
+      NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN:?NACOS_AUTH_TOKEN is required (set it in the active profile)}
+      NACOS_AUTH_IDENTITY_KEY: ${NACOS_AUTH_IDENTITY_KEY:?NACOS_AUTH_IDENTITY_KEY is required (set it in the active profile)}
+      NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE:?NACOS_AUTH_IDENTITY_VALUE is required (set it in the active profile)}
     volumes:
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/nacos/logs:/home/nacos/logs
       - ./nacos/config/custom.properties:/home/nacos/init.d/custom.properties:ro
@@ -46,6 +52,7 @@ services:
     hostname: xxl-job-admin
     environment:
       XXL_JOB_ACCESS_TOKEN: ${XXL_JOB_ACCESS_TOKEN:-default_token}
+      XXL_DB_PASSWORD: ${MYSQL_XXL_PASSWORD:?MYSQL_XXL_PASSWORD is required (set it in the active profile)}
     volumes:
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/xxl-job-admin/logs:/data/applogs
       - ./xxl-job-admin/application.properties:/application.properties:ro
@@ -105,12 +112,19 @@ services:
     hostname: mongo-express
     env_file:
       - env/mongo-express.env
+    environment:
+      # 凭据来自 gitignored profile；:? 在缺失/为空时让启动直接失败。
+      ME_CONFIG_BASICAUTH_USERNAME: ${MONGO_EXPRESS_USERNAME:?MONGO_EXPRESS_USERNAME is required (set it in the active profile)}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${MONGO_EXPRESS_PASSWORD:?MONGO_EXPRESS_PASSWORD is required (set it in the active profile)}
+      ME_CONFIG_MONGODB_ADMINUSERNAME: ${MONGO_ROOT_USERNAME:?MONGO_ROOT_USERNAME is required (set it in the active profile)}
+      ME_CONFIG_MONGODB_ADMINPASSWORD: ${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD is required (set it in the active profile)}
     networks:
       glseven:
         ipv4_address: 172.18.4.6
     healthcheck:
       # 镜像内仅 wget 可用（Task 1 实测，无 curl）。
-      # 启用了 basic auth（mongo-express.env），凭据经 $$ 由容器内 shell 展开，改 env 即自动跟随。
+      # 启用了 basic auth（ME_CONFIG_BASICAUTH 在 mongo-express.env）；凭据经 compose environment 注入，
+      # 由 $$ 在容器内 shell 展开，改 profile 即自动跟随。
       test: ["CMD-SHELL", "wget -q -O /dev/null \"http://$$ME_CONFIG_BASICAUTH_USERNAME:$$ME_CONFIG_BASICAUTH_PASSWORD@127.0.0.1:8081\" || exit 1"]
 
   gitlab:
@@ -125,6 +139,9 @@ services:
     shm_size: 256m
     env_file:
       - env/gitlab.env
+    environment:
+      # OIDC client secret 来自 gitignored profile（gitlab.rb 读 ENV['GITLAB_OIDC_SECRET']）。
+      GITLAB_OIDC_SECRET: ${KEYCLOAK_CLIENT_SECRET_GITLAB:?KEYCLOAK_CLIENT_SECRET_GITLAB is required (set it in the active profile)}
     volumes:
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/gitlab/config:/etc/gitlab
       - ./gitlab/gitlab.rb:/etc/gitlab/gitlab.rb:ro

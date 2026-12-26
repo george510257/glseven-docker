@@ -22,6 +22,6 @@ check_mount infra/docker-compose.yml './redis/redis.conf:/usr/local/etc/redis/re
 
 check_mount observability/docker-compose.yml './prometheus/conf/rules:/etc/prometheus/rules:ro'
 check_mount observability/docker-compose.yml './blackbox/conf/blackbox.yml:/etc/blackbox_exporter/config.yml:ro'
-check_mount observability/docker-compose.yml './mysqld-exporter/conf/my.cnf:/etc/mysqld-exporter/my.cnf:ro'
+check_mount observability/docker-compose.yml 'runtime/mysqld-exporter/my.cnf:/etc/mysqld-exporter/my.cnf:ro'
 
 printf 'readonly mount tests: OK\n'
