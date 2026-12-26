@@ -68,7 +68,7 @@ grep -q 'ALERTS' "$DASH_DIR/glseven-overview.json" || fail "总览缺少告警�
 grep -q 'probe_success' "$DASH_DIR/glseven-availability.json" || fail "可用性缺少 probe_success"
 pass "dashboards present"
 
-grep -q 'create user `exporter`@`%`' "$ROOT/infra/mysql/docker-entrypoint-initdb.d/init.sql" || fail "init.sql 缺少 exporter 用户"
+grep -Fq 'create user \`exporter\`@\`%\`' "$ROOT/infra/mysql/docker-entrypoint-initdb.d/10-create-users.sh" || fail "10-create-users.sh 缺少 exporter 用户"
 grep -q 'exporter:exporter' "$ROOT/README.md" || fail "README 缺少存量 exporter 用户 SQL"
 grep -q 'glseven-overview' "$ROOT/README.md" || fail "README 缺少监控仪表盘说明"
 pass "exporter user/docs"

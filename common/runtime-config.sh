@@ -4,9 +4,16 @@
 # ${DOCKER_VOLUME}/runtime/<component>/，避免凭据以明文或占位符形式进入 tracked 文件。
 # 仅读取 profile 文本，绝不 source（值里的 & / \ $ ` 等字符不会被 shell 解释）。
 
+# 非 profile 键、由目标程序在运行时替换的占位符（空格分隔）。
+# RabbitMQ LDAP 配置里的 ${username} 由 RabbitMQ 在每次登录时替换为登录名，渲染时必须原样保留。
+RUNTIME_PASSTHROUGH_VARS="username"
+
 # 每项一行 "SRC_RELPATH|DST_ABS_PATH|OWNER:GROUP|MODE"（MODE 省略时默认 600）。
 # 后续任务按需追加条目；SRC_RELPATH 相对 $SCRIPT_DIR 解析。
-RUNTIME_RENDER_ITEMS=()
+# startup.sh 先解析 DOCKER_VOLUME 再 source 本文件；:- 兜底只避免测试提前 source 时触发 set -u。
+RUNTIME_RENDER_ITEMS=(
+  "infra/rabbitmq/conf.d/10-ldap.conf.tmpl|${DOCKER_VOLUME:-}/runtime/rabbitmq/10-ldap.conf|999:999"
+)
 
 # 从 $PROFILE_FILE 读取 KEY= 的值（去首尾引号）；缺失/空返回非零。
 profile_value() {
@@ -61,8 +68,30 @@ _runtime_sed_escape() {
   printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's%[&/]%\\&%g'
 }
 
+_runtime_is_passthrough() {
+  local name
+  for name in ${RUNTIME_PASSTHROUGH_VARS:-}; do
+    [ "${1:-}" = "$name" ] && return 0
+  done
+  return 1
+}
+
+# 剔除允许原样保留的 ${...} 后，文件里是否仍有未解析的 ${ 占位符。
+_runtime_has_unresolved_placeholder() {
+  local file="$1" line name
+  while IFS= read -r line || [ -n "$line" ]; do
+    for name in ${RUNTIME_PASSTHROUGH_VARS:-}; do
+      line="${line//\$\{$name\}/}"
+    done
+    case "$line" in
+      *'${'*) return 0 ;;
+    esac
+  done < "$file"
+  return 1
+}
+
 # 把 <SRC> 中 ${KEY} 替换为 profile_value KEY 并写出 <DST>；
-# profile 键缺失/为空或结果仍含未解析的 ${...} 时报错。
+# profile 键缺失/为空或结果仍含未解析的 ${...}（RUNTIME_PASSTHROUGH_VARS 除外）时报错。
 render_template() {
   local src="${1:-}" dst="${2:-}"
   if [ -z "$src" ] || [ -z "$dst" ]; then
@@ -78,6 +107,9 @@ render_template() {
   keys="$(grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*\}' "$src" | tr -d '${}' | sort -u || true)"
   while IFS= read -r key; do
     [ -n "$key" ] || continue
+    if _runtime_is_passthrough "$key"; then
+      continue
+    fi
     if ! value="$(profile_value "$key")"; then
       echo "Error: profile key $key is missing or empty (template: $src)" >&2
       return 1
@@ -109,7 +141,7 @@ render_template() {
       return 1
     fi
   fi
-  if grep -F '${' "$out" >/dev/null 2>&1; then
+  if _runtime_has_unresolved_placeholder "$out"; then
     rm -f "$out"
     echo "Error: unresolved \${...} placeholder remains in $src" >&2
     return 1
