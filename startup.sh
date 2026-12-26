@@ -53,6 +53,8 @@ source "$SCRIPT_DIR/common/compose-list.sh"
 source "$SCRIPT_DIR/common/legacy-cleanup.sh"
 # shellcheck source=common/preflight.sh
 source "$SCRIPT_DIR/common/preflight.sh"
+# shellcheck source=common/runtime-config.sh
+source "$SCRIPT_DIR/common/runtime-config.sh"
 cd "$SCRIPT_DIR"
 
 echo "==========================================="
@@ -178,6 +180,9 @@ for spec in "${DIR_SPECS[@]}"; do
   dir="$DOCKER_VOLUME/$rel"
   chmod 755 "$dir" 2>/dev/null || echo "WARN: chmod 755 $dir failed, continuing..."
 done
+
+# 按 profile 渲染运行时配置（生成物放在 ${DOCKER_VOLUME}/runtime/<component>/，见 common/runtime-config.sh）
+render_runtime_config
 
 # 创建 Docker 网络（幂等，已存在则跳过）
 if ! docker network inspect glseven &>/dev/null; then
