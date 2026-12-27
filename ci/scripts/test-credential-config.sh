@@ -394,9 +394,8 @@ omc_skill="$(cat "$ROOT/.omc/skills/glseven-docker-ops/SKILL.md")"
 assert_not_contains "$omc_skill" 'APISIX_ADMIN_KEY' \
   ".omc glseven-docker-ops SKILL.md must not mention retired APISIX_ADMIN_KEY"
 
-# ---- total scan：tracked env/模板/配置/技能不再残留明文凭据 ----
+# ---- total scan：tracked env/模板/配置/技能/文档不再残留明文凭据 ----
 # compose 中允许保留 ${VAR:-弱默认} fallback；这里只拦截非 fallback 的已知明文。
-# 过渡期未纳入：仓库 README（文档任务修正）。
 secret_assign_re='^[[:space:]]*(export[[:space:]]+)?["]?[A-Za-z0-9_.-]*(PASSWORD|PASS|SECRET|TOKEN|APP_KEY|BINDCREDENTIAL)[A-Za-z0-9_.-]*["]?[[:space:]]*=[[:space:]]*[^[:space:]]'
 scan_list="$tmp/total-scan-files"
 : > "$scan_list"
@@ -436,7 +435,11 @@ for rel in \
   skills/glseven-env/references/endpoints.md \
   skills/glseven-env/references/connect-recipes.md \
   skills/glseven-env/references/troubleshooting.md \
-  .omc/skills/glseven-docker-ops/SKILL.md; do
+  .omc/skills/glseven-docker-ops/SKILL.md \
+  README.md \
+  AGENTS.md \
+  CLAUDE.md \
+  security/keycloak/README.md; do
   [ -f "$ROOT/$rel" ] || fail "total scan: missing $rel"
   printf '%s\n' "$rel" >> "$scan_list"
 done
@@ -454,6 +457,12 @@ for literal in \
   '6ea86a3e30bf75fdabab1f8a6e3447d0' \
   'glseven_redis_2024' \
   'glseven_keycloak_2026' \
+  'admin123' \
+  'Demo@2026' \
+  'exporter:exporter' \
+  "by 'exporter'" \
+  "by 'keycloak'" \
+  'pwd:"root"' \
   'Kx7Qm2Wv9Rn4Tz' \
   'PjCn1tcCtrAV+m1Xx2f5abJ5IW1phjZumvLqXaDDTKq4RqLUGV8ab7PnoSkwKfFp' \
   'JuwqTpSGIF7MzSy8IZTR1mElOXV4tSGZfyQiX44Rb88=' \

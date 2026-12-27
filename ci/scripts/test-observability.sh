@@ -70,7 +70,9 @@ grep -q 'probe_success' "$DASH_DIR/glseven-availability.json" || fail "可用性
 pass "dashboards present"
 
 grep -Fq 'create user \`exporter\`@\`%\`' "$ROOT/infra/mysql/docker-entrypoint-initdb.d/10-create-users.sh" || fail "10-create-users.sh 缺少 exporter 用户"
-grep -q 'exporter:exporter' "$ROOT/README.md" || fail "README 缺少存量 exporter 用户 SQL"
+grep -Fq 'create user `exporter`@`%`' "$ROOT/README.md" || fail "README 缺少存量 exporter 用户 SQL"
+grep -Fq 'MYSQL_EXPORTER_PASSWORD' "$ROOT/README.md" || fail "README 未说明 exporter 口令来源（profile 键）"
+grep -Fq 'runtime/mysqld-exporter/my.cnf' "$ROOT/README.md" || fail "README 未说明 exporter 运行时配置来源"
 grep -q 'glseven-overview' "$ROOT/README.md" || fail "README 缺少监控仪表盘说明"
 pass "exporter user/docs"
 

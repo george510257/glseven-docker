@@ -38,7 +38,7 @@ services:
 
   iptv:
     extends: *healthy
-    image: akiralereal/iptv:4.15.0
+    image: akiralereal/iptv:5.30.0
     container_name: iptv
     hostname: iptv
     init: true                    # 回收 Chromium 僵尸进程

@@ -77,7 +77,7 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 |---|---|---|
 | 导航门户 | http://portal.glseven.local:8080 | 全部入口聚合（nginx 静态页） |
 | Adminer | http://adminer.glseven.local:8080 | MySQL 管理 |
-| mongo-express | http://mongo-express.glseven.local:8081 | MongoDB 管理（凭据见 env） |
+| mongo-express | http://mongo-express.glseven.local:8081 | MongoDB 管理（登录凭据为 profile 的 `MONGO_EXPRESS_USERNAME` / `MONGO_EXPRESS_PASSWORD`） |
 | RabbitMQ 管理 | http://rabbitmq.glseven.local:15672 | AMQP/MQTT 走下方协议端口 |
 | phpLDAPadmin | http://php-ldap-admin.glseven.local:8080 | LDAP 管理（USER ID：`admin`；完整 DN `cn=admin,dc=glseven,dc=com` 等效） |
 | Keycloak | http://keycloak.glseven.local:8080 | Admin Console / 认证端点 |
@@ -103,16 +103,16 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 
 ## 配置约定
 
-- **env 分层**：每个服务一个 `<域>/env/<service>.env`，compose 通过 `env_file` 引用；含默认凭据的文件顶部有 WARNING 注释，生产部署前必须修改。
+- **env 分层**：每个服务一个 `<域>/env/<service>.env`，compose 通过 `env_file` 引用，只放非敏感配置；真实凭据统一放 gitignored profile（`.env.local` / `.env.sit`），由 compose `environment:` 以 `${VAR:?}` 注入，或由启动脚本经模板渲染到 `$DOCKER_VOLUME/runtime/<component>/`（生成物权限 600、不进 git）。
 - **compose 模板**：`common/base-service.yml` 提供 `service-base` / `service-common` / `service-healthy` 三层模板；各域服务用 `extends: *healthy`（无探针用 `*base`/`*common`）引用，公共字段不要重复。
 - **服务互访走服务名**（Docker DNS），不硬编码 IP；固定 IP 仅用于宿主侧排查与防火墙放行。
-- **配置档案**：`.env.local` / `.env.sit` 承载机器相关值（`PORT_BIND_IP`、`DOCKER_VOLUME`、`KAFKA_EXTERNAL_HOST`、`REDIS_PASSWORD`、`GRAFANA_ADMIN_PASSWORD`、`XXL_JOB_ACCESS_TOKEN`、`KEYCLOAK_ADMIN_PASSWORD`），由 `startup.sh --profile` 选择；缺任一必填键 preflight 会直接失败。`*.local.conf` 为本机专属 vhost，二者均 gitignore。
+- **配置档案**：`.env.local` / `.env.sit` 承载机器相关值与全部凭据（`PORT_BIND_IP`、`DOCKER_VOLUME`、`KAFKA_EXTERNAL_HOST`、`REDIS_PASSWORD`、`GRAFANA_ADMIN_PASSWORD`、`XXL_JOB_GROUP_ACCESS_TOKEN`、`KEYCLOAK_ADMIN_PASSWORD`、MySQL、MongoDB、RabbitMQ、Nacos、LDAP、Keycloak client secret 等；完整必填清单见 `common/preflight.sh` 的 `PROFILE_REQUIRED_KEYS`），由 `startup.sh --profile` 选择；缺任一必填键 preflight 会直接失败。两份 example 模板的凭据值均为占位 `CHANGE_ME`。`*.local.conf` 为本机专属 vhost，与 profile 均 gitignore。
 - **监控接入**：`observability/prometheus/conf/prometheus.yml` 抓取 12 个 job（原 5 个 + node-exporter / cAdvisor / mysqld / redis / mongodb / blackbox-http / blackbox-tcp；filebeat 5066 只有 JSON 自监控，不接 Prometheus）；kafka、elk、moontv 不接入的原因见文件内注释。全局抓取 30s、blackbox 60s，Prometheus 保留 7 天 / 5GB。
 - **告警与仪表盘**：规则在 `observability/prometheus/conf/rules/glseven.yml`，仅在 Prometheus `/alerts` 与 Grafana 总览面板可见（暂不部署 Alertmanager）。Grafana 预置 6 个仪表盘：Glseven Targets / Overview / Host / Containers / Databases / Availability（文件 `glseven-overview`、`glseven-host`、`glseven-containers`、`glseven-databases`、`glseven-availability`、`glseven-targets`）。
-- **MySQL exporter（存量卷）**：DSN 为 `exporter:exporter@(mysql:3306)/`；全新卷由 `init.sql` 自动创建，存量卷手动执行：
+- **MySQL exporter**：`mysqld-exporter` 的配置模板 `observability/mysqld-exporter/conf/my.cnf.tmpl` 在启动时从 profile 的 `MYSQL_EXPORTER_PASSWORD` 渲染到 `$DOCKER_VOLUME/runtime/mysqld-exporter/my.cnf`（权限 600、属主 65534）；用户名 `exporter`，口令取 profile，当前 dev 默认值见 profile（示例占位 `CHANGE_ME`）。全新卷由 `infra/mysql/docker-entrypoint-initdb.d/10-create-users.sh` 读取 profile 注入的 `MYSQL_EXPORTER_PASSWORD` 自动创建；存量卷按 profile 值手动执行（把 `<MYSQL_EXPORTER_PASSWORD>` 替换为 profile 中的实际值）：
 
   ```sql
-  create user `exporter`@`%` identified with caching_sha2_password by 'exporter';
+  create user `exporter`@`%` identified with caching_sha2_password by '<MYSQL_EXPORTER_PASSWORD>';
   grant process, replication client, select on *.* to `exporter`@`%`;
   ```
 
@@ -128,10 +128,10 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 
 ## 关键服务要点
 
-### Keycloak 26.7.3
+### Keycloak 26.8.4
 
 - `start-dev` 官方开发模式（免 TLS/hostname 配置），数据全部在 MySQL `keycloak` 库（容器无状态不挂数据卷）。
-- bootstrap admin 用户名见 `security/env/keycloak.env`；口令见 profile 的 `KEYCLOAK_ADMIN_PASSWORD`（仅首次空库初始化生效）。
+- bootstrap admin 用户名见 `security/env/keycloak.env`；口令在 gitignored profile 的 `KEYCLOAK_ADMIN_PASSWORD`，由 `security/docker-compose.yml` 以 `KC_BOOTSTRAP_ADMIN_PASSWORD` 注入（仅首次空库初始化生效）。realm 由模板渲染到 `$DOCKER_VOLUME/runtime/keycloak/glseven-realm.json` 后导入，client secret 来源见 `security/keycloak/README.md`。
 - 健康与指标端口 9000 由 `KC_HEALTH_ENABLED` + `KC_METRICS_ENABLED` 开启（仅容器网络内，供探针与 Prometheus 抓取）。
 
 ### ELK + filebeat 日志闭环
@@ -165,8 +165,8 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 
 | 账号 | 口令 | 角色 |
 |---|---|---|
-| `admin` | `admin123` | 统一超级管理员（`glseven-admins`） |
-| `demo` | `Demo@2026` | 普通用户（`glseven-users`） |
+| `admin` | 不在此记录（当前 dev 默认口令沿用既有环境；首次初始化由 `security/openldap/bootstrap/10-base-structure.ldif` 写入 SSHA 哈希；`.env.*.example` 凭据值均为占位 `CHANGE_ME`） | 统一超级管理员（`glseven-admins`） |
+| `demo` | 同上（示例占位 `CHANGE_ME`） | 普通用户（`glseven-users`） |
 
 **接入矩阵**
 
@@ -180,9 +180,9 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 
 不接入：Nacos（仅自建账号）、XXL-Job、MoonTV、Kibana/ES（需开启 xpack security）。各应用本地账号（Grafana admin、Keycloak bootstrap、RabbitMQ admin 等）保持原样，不随 SSO 改动。
 
-**登录与兜底**：访问各服务域名 → 跳转 `keycloak.glseven.local:8080` → `admin` / `admin123`；Keycloak 不可用时仍可用各应用本地 admin 登录。
+**登录与兜底**：访问各服务域名 → 跳转 `keycloak.glseven.local:8080` → `admin` / 当前 dev 默认口令（见上表说明）；Keycloak 不可用时仍可用各应用本地 admin 登录。
 
-**同名账号说明**：目录超级管理员用户名 `admin` 与各应用本地 `admin` 同名，各应用匹配方式不同。优先用 `demo` 验收普通用户路径；Grafana 的 `glseven-admins → GrafanaAdmin` 验证若被本地 admin 遮蔽，可在 Grafana 用户列表确认 OAuth 用户，或临时把 `demo` 加入 `glseven-admins` 验证。RabbitMQ 采用 LDAP 优先，本地 `admin/admin` 会被目录 `admin/admin123` 遮蔽（本地其他用户仍可回落 internal）；Nexus 若本地 admin 优先，可在 Security → Realms 把 LDAP 调到 Local 之上。本地账号本身未改动。
+**同名账号说明**：目录超级管理员用户名 `admin` 与各应用本地 `admin` 同名，各应用匹配方式不同。优先用 `demo` 验收普通用户路径；Grafana 的 `glseven-admins → GrafanaAdmin` 验证若被本地 admin 遮蔽，可在 Grafana 用户列表确认 OAuth 用户，或临时把 `demo` 加入 `glseven-admins` 验证。RabbitMQ 采用 LDAP 优先，本地 `admin` 会被目录 `admin` 遮蔽（本地其他用户仍可回落 internal）；Nexus 若本地 admin 优先，可在 Security → Realms 把 LDAP 调到 Local 之上。本地账号本身未改动。
 
 #### Portainer OAuth 配置（UI 一次）
 
@@ -192,7 +192,7 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
    - Access token URL：`http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/token`
    - Resource URL：`http://keycloak.glseven.local:8080/realms/glseven/protocol/openid-connect/userinfo`
    - Client ID：`portainer`
-   - Client secret：见 `security/keycloak/import/glseven-realm.json` 的 `portainer` 条目
+   - Client secret：profile 的 `KEYCLOAK_CLIENT_SECRET_PORTAINER`（与运行时渲染的 `$DOCKER_VOLUME/runtime/keycloak/glseven-realm.json` 中 `portainer` client 一致）
    - Scopes：`openid profile email`
    - User identifier：`email`（推荐，避免与本地 admin 同名；如坚持用户名则填 `preferred_username`）
 3. 保存 → 注销 → 用「Login with OAuth」验证。本地 admin 保留；OAuth 首次登录自动创建普通用户，需要管理员权限时用本地 admin 在 Users 页面把该用户改为 Administrator。
@@ -203,7 +203,7 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 2. Security → LDAP → Create connection：
    - Protocol `LDAP`，Hostname `openldap`，Port `389`
    - Search base `dc=glseven,dc=com`
-   - Authentication `Simple`，Bind DN `cn=admin,dc=glseven,dc=com`，密码见 `security/env/openldap.env`
+   - Authentication `Simple`，Bind DN `cn=admin,dc=glseven,dc=com`，密码见 profile 的 `LDAP_ADMIN_PASSWORD`（与 phpLDAPadmin、RabbitMQ 渲染配置同源）
    - User relative DN `ou=people`，勾选 User subtree
    - Object class `inetOrgPerson`，User ID attribute `uid`，Real name `cn`，Email `mail`
    - Group type `Static`，Group base DN `ou=groups`，Group object class `groupOfNames`，Group ID `cn`，Group member `member`，Group member format `${dn}`
@@ -212,15 +212,31 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 
 #### 凭据轮换清单
 
-| 凭据 | 位置 |
-|---|---|
-| grafana client secret | `security/keycloak/import/glseven-realm.json` + `observability/grafana/conf/config/grafana.ini` |
-| gitlab client secret | realm JSON + `platform/env/gitlab.env` |
-| portainer client secret | realm JSON + Portainer UI |
-| LDAP bind（`cn=admin`） | `security/env/openldap.env` + realm JSON `bindCredential` + `security/env/phpldapadmin.env` |
-| Keycloak bootstrap admin | `security/env/keycloak.env`（仅首次初始化生效） |
+所有真实凭据只存于 gitignored 的 `.env.local` / `.env.sit`（示例文件用占位 `CHANGE_ME`，完整必填键见 `common/preflight.sh` 的 `PROFILE_REQUIRED_KEYS`）。compose 通过 `environment: ${VAR:?}` 注入，或由启动脚本从模板渲染到 `$DOCKER_VOLUME/runtime/<component>/`（生成物权限 600、不进 git）；改 profile 后重建对应服务或重跑 `bash startup.sh` 使渲染文件与容器环境生效。
 
-realm JSON 修改后不会自动覆盖已存在 realm；重新导入步骤见 `security/keycloak/README.md`。
+| 凭据 | profile 键 | 消费方 / 生成位置 |
+|---|---|---|
+| MySQL root | `MYSQL_ROOT_PASSWORD` | `infra/docker-compose.yml` 注入 mysql；空卷首启由 `10-create-users.sh` 建库建用户 |
+| MySQL `xxl_job` 用户 | `MYSQL_XXL_PASSWORD` | mysql 注入 + `10-create-users.sh`；`platform/docker-compose.yml` 以 `XXL_DB_PASSWORD` 注入 xxl-job-admin（存量库需 `ALTER USER`） |
+| MySQL `nacos` 用户 | `MYSQL_NACOS_PASSWORD` | mysql 注入 + `10-create-users.sh`；`platform/docker-compose.yml` 以 `MYSQL_SERVICE_PASSWORD` 注入 nacos |
+| MySQL `keycloak` 用户 | `MYSQL_KEYCLOAK_PASSWORD` | mysql 注入 + `10-create-users.sh`；`security/docker-compose.yml` 以 `KC_DB_PASSWORD` 注入 keycloak |
+| MySQL `exporter` 用户 | `MYSQL_EXPORTER_PASSWORD` | mysql 注入 + `10-create-users.sh`；渲染到 `$DOCKER_VOLUME/runtime/mysqld-exporter/my.cnf`（模板 `observability/mysqld-exporter/conf/my.cnf.tmpl`） |
+| Redis | `REDIS_PASSWORD` | `infra/docker-compose.yml` redis（`--requirepass` / `REDISCLI_AUTH`）；`observability/docker-compose.yml` redis-exporter；`apps/docker-compose.yml` moontv（改后重建 redis 与 moontv） |
+| Mongo root | `MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD` | `infra/docker-compose.yml` 注入 mongo；`observability/docker-compose.yml` mongodb-exporter；`platform/docker-compose.yml` mongo-express 管理员连接 |
+| Mongo Express 登录 | `MONGO_EXPRESS_USERNAME` / `MONGO_EXPRESS_PASSWORD` | `platform/docker-compose.yml` 以 `ME_CONFIG_BASICAUTH_*` 注入 mongo-express |
+| RabbitMQ 默认用户 | `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS` | `infra/docker-compose.yml` 注入 rabbitmq（仅空卷首启生效，存量卷用 `rabbitmqctl change_password`）；管理界面/AMQP 优先走 LDAP |
+| Nacos | `NACOS_SERVICE_PASSWORD`、`NACOS_AUTH_TOKEN`、`NACOS_AUTH_IDENTITY_KEY`、`NACOS_AUTH_IDENTITY_VALUE` | `platform/docker-compose.yml` 注入 nacos（`MYSQL_SERVICE_PASSWORD`、`NACOS_AUTH_*`）；控制台管理员密码首次访问时按提示初始化 |
+| XXL-JOB 执行器 token | `XXL_JOB_GROUP_ACCESS_TOKEN` | xxl-job 3.5 起按执行器单独配置：在 xxl-job-admin「执行器管理」把各执行器的 AccessToken 设为该值（存于 MySQL `xxl_job.xxl_job_group.access_token`；初始化 SQL 种子为 `default_token`，必须替换）；无全局 token 属性 |
+| Grafana admin | `GRAFANA_ADMIN_PASSWORD` | `observability/docker-compose.yml` 注入 grafana（仅首次初始化生效；存量实例用 `grafana cli admin reset-admin-password` 重置） |
+| Keycloak bootstrap admin | `KEYCLOAK_ADMIN_PASSWORD` | `security/docker-compose.yml` 以 `KC_BOOTSTRAP_ADMIN_PASSWORD` 注入 keycloak（仅首次空库初始化生效） |
+| Keycloak client secret（grafana） | `KEYCLOAK_CLIENT_SECRET_GRAFANA` | 渲染到 `$DOCKER_VOLUME/runtime/keycloak/glseven-realm.json`（模板 `security/keycloak/import/glseven-realm.json.tmpl`）；`observability/docker-compose.yml` 以 `GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET` 注入 Grafana |
+| Keycloak client secret（gitlab） | `KEYCLOAK_CLIENT_SECRET_GITLAB` | 同一 runtime realm JSON；`platform/docker-compose.yml` 以 `GITLAB_OIDC_SECRET` 注入 GitLab（仅 sit） |
+| Keycloak client secret（portainer） | `KEYCLOAK_CLIENT_SECRET_PORTAINER` | 同一 runtime realm JSON；Portainer UI OIDC 为手工项：改 profile 后在 Settings → Authentication → OAuth 同步 Client secret |
+| LDAP bind（`cn=admin`） | `LDAP_ADMIN_PASSWORD` / `LDAP_ADMIN_PASSWORD_HASH` | `LDAP_ADMIN_PASSWORD`：phpLDAPadmin 注入 + 渲染到 `$DOCKER_VOLUME/runtime/rabbitmq/10-ldap.conf` + 渲染到 runtime realm `bindCredential`；`LDAP_ADMIN_PASSWORD_HASH`（`slappasswd -s` 生成）：注入 OpenLDAP rootDN（仅空卷首启生效） |
+| phpLDAPadmin APP_KEY | `PHPLDAPADMIN_APP_KEY` | `security/docker-compose.yml` 注入 php-ldap-admin |
+| MoonTV 管理员 | `MOONTV_USERNAME` / `MOONTV_PASSWORD` | `apps/docker-compose.yml` 注入 moontv |
+
+realm 模板或 profile 修改后不会自动覆盖已存在的 realm（`--import-realm` 对已存在 realm 为 no-op）；重新渲染与重新导入步骤见 `security/keycloak/README.md`。
 
 ### Nexus 统一镜像源（四期）
 
@@ -272,16 +288,17 @@ bash startup.sh --profile sit
 
 **1. mongo 启用认证 → 存量无认证卷会锁死**
 
-`infra/docker-compose.yml` 的 mongo 新增了 `command: --auth`，让 `infra/env/mongo.env` 的
-`MONGO_INITDB_ROOT_*` 真正生效（此前未启用 auth，该变量只是建了个没人用的用户）。
+`infra/docker-compose.yml` 的 mongo 新增了 `command: --auth`，让 compose 从 profile 注入的
+`MONGO_INITDB_ROOT_*`（`MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD`）真正生效（此前未启用 auth，该变量只是建了个没人用的用户）。
 
 **但 `MONGO_INITDB_ROOT_*` 只在空数据卷首次初始化时创建用户。** 存量卷若已有数据（在无认证状态下建的），
 直接拉起会进入「需要认证但没有任何用户」的状态，**任何客户端都无法登录**。二选一：
 
 ```shell
 # 方案 A：保留数据——先在旧容器（未加 --auth 时）手工建 root 用户，再升级
+# 把 CHANGE_ME 替换为 profile 的 MONGO_ROOT_PASSWORD（当前 dev 默认值见 profile，示例占位 CHANGE_ME）
 docker exec -it mongo mongosh admin --eval '
-  db.createUser({user:"root",pwd:"root",roles:[{role:"root",db:"admin"}]})'
+  db.createUser({user:"root",pwd:"CHANGE_ME",roles:[{role:"root",db:"admin"}]})'
 # 确认建好后，再 docker compose --env-file .env.local -f infra/docker-compose.yml up -d mongo（sit 用 .env.sit）
 
 # 方案 B：数据可弃——直接重建（会清空 mongo 数据）
@@ -298,37 +315,41 @@ kafka 此前未设 `KAFKA_LOG_DIRS`，数据实际写在 `/tmp/kafka-logs`（容
 此后 `shutdown.sh` 不再丢数据。若存量环境有需要保留的消息，请在重建前自行导出。
 另需确认宿主机 `$DOCKER_VOLUME/kafka/data` 属主为 1000（startup.sh 已纳入 DIR_SPECS 自动处理）。
 
-### Keycloak 存量库 SQL（仅存量 MySQL 需手动执行一次；全新初始化由 init.sql 自动完成）
+### Keycloak 存量库 SQL（仅存量 MySQL 需手动执行一次；全新初始化由 `10-create-users.sh` 自动完成）
 
-真实拉起顺序：执行本 SQL → `bash startup.sh`。
+真实拉起顺序：执行本 SQL → `bash startup.sh`。口令取 profile 的 `MYSQL_KEYCLOAK_PASSWORD`（把 `<MYSQL_KEYCLOAK_PASSWORD>` 替换为 profile 中的实际值；当前 dev 默认值见 profile，示例占位 `CHANGE_ME`）。
 
 ```sql
 create database `keycloak` character set 'utf8mb4' collate 'utf8mb4_unicode_ci';
-create user `keycloak`@`%` identified with caching_sha2_password by 'keycloak';
+create user `keycloak`@`%` identified with caching_sha2_password by '<MYSQL_KEYCLOAK_PASSWORD>';
 grant all privileges on `keycloak`.* to `keycloak`@`%`;
 flush privileges;
 ```
 
 ### 统一账号：LDAP 目录导入（存量卷，2026-11-28）
 
-OpenLDAP 的 bootstrap LDIF 只在**空数据卷首次初始化**时自动导入；存量卷需手动执行一次。统一超级管理员为 `admin` / `admin123`（`uid=admin,ou=people,dc=glseven,dc=com`，属 `glseven-admins`），普通用户 `demo` / `Demo@2026`，均为开发默认口令，生产前必须修改。**各应用本地账号（Grafana admin、Keycloak bootstrap、RabbitMQ admin 等）保持原样，不随 SSO 改动。**
+OpenLDAP 2.6.15（osixia/openldap v2）的 bootstrap LDIF 只在**数据/配置目录均为空的首次初始化**时自动导入（base 与 rootDN 由 compose 注入的 `LDAP_ADMIN_PASSWORD_HASH` 创建，`security/openldap/bootstrap/*.ldif` 同批导入）；已有数据的卷需手动执行一次。统一超级管理员为 `uid=admin,ou=people,dc=glseven,dc=com`（属 `glseven-admins`），普通用户为 `uid=demo,ou=people,dc=glseven,dc=com`（属 `glseven-users`）；当前 dev 默认口令沿用既有值（文档不记录明文，首次初始化由 LDIF 写入 SSHA 哈希；示例占位 `CHANGE_ME`），生产前必须修改。**各应用本地账号（Grafana admin、Keycloak bootstrap、RabbitMQ admin 等）保持原样，不随 SSO 改动。**
 
 ```bash
+# 先加载当前 profile（如 source .env.sit），以下 bind 口令均取 $LDAP_ADMIN_PASSWORD
 # 迁移前备份（在测试服务器 31.100 执行）
-docker exec openldap ldapsearch -x -LLL -D "cn=admin,dc=glseven,dc=com" -w admin \
+docker exec openldap ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_ADMIN_PASSWORD" \
   -b "dc=glseven,dc=com" > "backup-ldap-$(date +%F).ldif"
 
 # 导入（重复执行报 alreadyExists 属预期）
 docker cp security/openldap/bootstrap/10-base-structure.ldif openldap:/tmp/
-docker exec openldap ldapadd -x -D "cn=admin,dc=glseven,dc=com" -w admin \
+docker exec openldap ldapadd -x -H ldap://127.0.0.1:389 -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_ADMIN_PASSWORD" \
   -f /tmp/10-base-structure.ldif
+docker cp security/openldap/bootstrap/admin-entry.ldif openldap:/tmp/
+docker exec openldap ldapadd -x -H ldap://127.0.0.1:389 -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_ADMIN_PASSWORD" \
+  -f /tmp/admin-entry.ldif
 
 # 验证
-docker exec openldap ldapsearch -x -LLL -D "cn=admin,dc=glseven,dc=com" -w admin \
+docker exec openldap ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_ADMIN_PASSWORD" \
   -b "ou=people,dc=glseven,dc=com" uid cn mail
 ```
 
-> 目录 rootDN `cn=admin`（密码 `admin`）是基础设施 bind 凭据，与 SSO 的 `uid=admin/admin123` 是两个不同 DN；phpLDAPadmin 登录仍使用 rootDN 凭据。
+> 目录 rootDN `cn=admin` 是基础设施 bind 凭据，口令取 profile 的 `LDAP_ADMIN_PASSWORD`（phpLDAPadmin 与 RabbitMQ 渲染配置同源），与 SSO 的 `uid=admin` 条目是两个不同 DN；phpLDAPadmin 登录仍使用 rootDN 凭据。
 
 ### 存量数据卷升级注意（2026-09 全量镜像升级）
 
@@ -348,12 +369,12 @@ docker exec openldap ldapsearch -x -LLL -D "cn=admin,dc=glseven,dc=com" -w admin
    ```
 
 4. **Kafka**（可选）：稳定后执行 `docker exec kafka /opt/kafka/bin/kafka-features.sh --bootstrap-server localhost:9092 upgrade --release-version 4.3` 固化元数据版本；不固化保持兼容模式（可回滚），固化后不可降级。
-5. **下线与维持**：libretv 已下线（上游停更，MoonTV 保留）；mongo-express 与 openldap 维持旧版（上游无稳定新版），属技术债。
+5. **下线与维持**：libretv 已下线（上游停更，MoonTV 保留）；OpenLDAP 已升级到 2.6.15（osixia/openldap v2 重写，全新数据卷初始化）；mongo-express 维持 1.0.2（上游无稳定新版），属技术债。
 6. **XXL-JOB context-path**：本地保留 `/xxl-job-admin` 前缀（application.properties 自定义），执行器侧 `xxl.job.admin.addresses` 需保持带此前缀。
 
 ## 批次 3 升级清单（2026-11-22）
 
-- **profile 追加四个键**（不要覆盖现有文件）：`PORT_BIND_IP`、`GRAFANA_ADMIN_PASSWORD`、`XXL_JOB_ACCESS_TOKEN`、`KEYCLOAK_ADMIN_PASSWORD`；sit 宿主需同步补 `.env.sit`，否则 `deploy:sit` 会在 preflight 失败。
+- **profile 追加四个键**（不要覆盖现有文件）：`PORT_BIND_IP`、`GRAFANA_ADMIN_PASSWORD`、`XXL_JOB_GROUP_ACCESS_TOKEN`（xxl-job 3.5.0 起替代已退役的全局 token，按执行器配置于 `xxl_job_group.access_token`）、`KEYCLOAK_ADMIN_PASSWORD`；sit 宿主需同步补 `.env.sit`，否则 `deploy:sit` 会在 preflight 失败。
 - **filebeat 需要重建**才能加载新的 monitoring 配置：
   `docker compose --env-file .env.sit -f observability/docker-compose.yml up -d --force-recreate filebeat`
 - **Grafana 管理员口令仅首次初始化生效**：存量实例用 `docker exec grafana grafana cli admin reset-admin-password <new-password>` 重置。
@@ -380,7 +401,7 @@ BACKUP_DIR=/path KEEP_BACKUPS=14 bash backup.sh --profile sit   # 覆盖目录/�
 
 - **elk**（sebp/elk，amd64-only 镜像）：Apple Silicon macOS 的 Rosetta 模拟层不翻译 seccomp 系统调用，Elasticsearch 9 启动即失败（错误特征 `seccomp unavailable: CONFIG_SECCOMP not compiled into kernel`）；Linux amd64 主机正常。`startup.sh` 在 Apple Silicon 上会自动跳过 `elk/filebeat`，继续启动 Prometheus、Grafana 和其余域；ELK 日志检索入口不可用。内存受限环境可通过 `ES_JAVA_OPTS` 降低 JVM 堆。
 - **Portainer 初始化**：创建 admin 前需从容器日志取 Setup token（`docker logs portainer 2>&1 | grep setup_token`，每次重启会刷新）；且 5 分钟未完成初始化会自动锁定（页面不可操作），需 `docker restart portainer` 后用新 token 重来。初始化请求经 nginx 时需保留原始 Host 头（已在 snippets/proxy.conf 用 `$http_host` 配置）。
-- **phpLDAPadmin 登录**：登录者必须是目录内真实条目，而 osixia/openldap 只把 `cn=admin` 设为 olcRootDN（DB 级 bind 凭据，无目录条目），因此仓库附 `security/openldap/bootstrap/admin-entry.ldif`（含 `uid=admin`），首次初始化卷后需导入一次（命令见该文件头注释），导入后 USER ID 填 `admin` 登录（bind 实际走 olcRootDN，具全权）。登录后若见一次 500 页，刷新即可（登录表单闪存残留，一次性）。另：PLA 检索用户需绑定搜索账号（默认 ACL 拒匿名读），见 `security/env/phpldapadmin.env`。
+- **phpLDAPadmin 登录**：登录者必须是目录内真实条目，而 osixia/openldap 只把 `cn=admin` 设为 olcRootDN（DB 级 bind 凭据，无目录条目），因此仓库附 `security/openldap/bootstrap/admin-entry.ldif`（含 `uid=admin`，口令仅以 SSHA 哈希保存）。OpenLDAP v2 在全新数据卷首启时由 bootstrap 自动导入（与 `10-base-structure.ldif` 同批，无需人工）；已初始化的库需手动导入一次（命令见该文件头注释，bind 口令取 profile 的 `LDAP_ADMIN_PASSWORD`），导入后 USER ID 填 `admin` 登录（bind 实际走 olcRootDN，具全权）。登录后若见一次 500 页，刷新即可（登录表单闪存残留，一次性）。另：PLA 检索用户需绑定搜索账号（默认 ACL 拒匿名读），账号见 `security/env/phpldapadmin.env`，口令取 profile 的 `LDAP_ADMIN_PASSWORD`。
 - **Registry :5000**：端口绑定主体是 nginx（portal），但 macOS 上该端口仍可能被 AirPlay Receiver（ControlCenter 进程）占用导致容器启动报 `port is already allocated`，需在系统设置关闭 AirPlay Receiver（全栈唯一需宿主侧配合的端口）。
 - **GitLab/Runner（platform 域，仅 sit）**：仅 `sit` 档案启动（`PLATFORM_SIT_ONLY_SERVICES` 启动清单门控）；本机 `local` 访问 `gitlab.glseven.local:8080` 返回 502 属预期。GitLab 常驻约 3–3.5 GiB，legion 可用内存约 6 GiB 时需限制构建并发（runner `concurrent = 1`）。
 - **filebeat 挂 docker.sock**：以 `user: root` 运行并只读挂载 `/var/run/docker.sock` 与 `/var/lib/docker/containers`（采集容器日志所需）。Docker Desktop（macOS/Windows）下这些路径由 VM 侧提供，通常可直接工作；若日志采集为空，先 `docker logs filebeat` 看是否为 socket 路径差异。该容器的 docker.sock 是**只读**挂载，不具备改写宿主 Docker 状态的能力。

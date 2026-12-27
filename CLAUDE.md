@@ -88,8 +88,8 @@ curl -I http://<容器名>.glseven.local:<原生端口>
 
 ## 约定与坑
 
-- **env 分层**：每服务一个 `<域>/env/<service>.env`，经 `env_file` 引用；含默认凭据的文件顶部有 `# WARNING:` 注释。**`env_file` 的值不被 Compose 插值**——凡需插值的（`${DOCKER_VOLUME}`、`${REDIS_PASSWORD}`）必须放在当前档案 `.env.<profile>`。既往踩坑记录见 `infra/env/kafka.env` 注释。`.env.*` 档案已 gitignore，preflight 会收紧为 600。
-- **配置档案**：`.env.local` / `.env.sit` 承载机器相关值（`PORT_BIND_IP`、`DOCKER_VOLUME`、`KAFKA_EXTERNAL_HOST`、`REDIS_PASSWORD`、`GRAFANA_ADMIN_PASSWORD`、`XXL_JOB_ACCESS_TOKEN`、`KEYCLOAK_ADMIN_PASSWORD`），由 `startup.sh --profile` 选择；直接跑 compose 必须带 `--env-file`。缺任一必填键 preflight 会直接失败。本机专属 vhost 用 `portal/conf/conf.d/*.local.conf`（gitignore，不参与一致性校验）。
+- **env 分层**：每服务一个 `<域>/env/<service>.env`，经 `env_file` 引用，只放非敏感配置；真实凭据只在 gitignored profile（`.env.local` / `.env.sit`），compose 用 `environment: ${VAR:?}` 注入或由启动脚本渲染到 `$DOCKER_VOLUME/runtime/<component>/`。**`env_file` 的值不被 Compose 插值**——凡需插值的（`${DOCKER_VOLUME}`、`${REDIS_PASSWORD}`）必须放在当前档案 `.env.<profile>`。既往踩坑记录见 `infra/env/kafka.env` 注释。`.env.*` 档案已 gitignore，preflight 会收紧为 600。
+- **配置档案**：`.env.local` / `.env.sit` 承载机器相关值与全部凭据（`PORT_BIND_IP`、`DOCKER_VOLUME`、`KAFKA_EXTERNAL_HOST`、`REDIS_PASSWORD`、`GRAFANA_ADMIN_PASSWORD`、`XXL_JOB_GROUP_ACCESS_TOKEN`（xxl-job 3.5 按执行器配置的 token，非全局 access token）、`KEYCLOAK_ADMIN_PASSWORD` 等，完整必填清单见 `common/preflight.sh` 的 `PROFILE_REQUIRED_KEYS`），由 `startup.sh --profile` 选择；直接跑 compose 必须带 `--env-file`。缺任一必填键 preflight 会直接失败。本机专属 vhost 用 `portal/conf/conf.d/*.local.conf`（gitignore，不参与一致性校验）。
 - **服务互访一律走服务名**（Docker DNS），不硬编码 IP。固定 IP 仅用于宿主侧排查与防火墙放行。
 - **共享 HTTP 端口**（3000 / 8080 / 8081）只绑定一次，按 `server_name` 分流；8080 同时承载门户与 GitLab（fnOS 占用 80 的标准替代）；裸 IP 直连由 `00-default-catchall.conf` 302 到门户。
 - **修改 `REDIS_PASSWORD`** 后需同时重建 `redis` 与 `moontv`（`REDIS_URL` 未做百分号编码，口令避免 `/ ? # % @ '` 和空格）。
@@ -102,4 +102,4 @@ curl -I http://<容器名>.glseven.local:<原生端口>
 
 ## 平台限制
 
-以 `README.md` §「已知平台限制」为准，该节持续维护。要点：`sebp/elk` 仅 amd64，Apple Silicon 上启动即失败（`startup.sh` 自动跳过并继续其余服务）；Portainer 5 分钟未初始化会锁死，需重启容器取新 setup token；宿主 5000 端口（registry）与 macOS AirPlay Receiver 冲突；phpLDAPadmin 首次初始化后需导入一次 `security/openldap/bootstrap/admin-entry.ldif`。在新宿主上排查启动失败前，先读这一节。GitLab/Runner 仅 `sit` 档案启动，本机 `local` 访问 `gitlab.glseven.local:8080` 返回 502 属预期。
+以 `README.md` §「已知平台限制」为准，该节持续维护。要点：`sebp/elk` 仅 amd64，Apple Silicon 上启动即失败（`startup.sh` 自动跳过并继续其余服务）；Portainer 5 分钟未初始化会锁死，需重启容器取新 setup token；宿主 5000 端口（registry）与 macOS AirPlay Receiver 冲突；OpenLDAP 2.6.15（v2）在全新数据卷首启时自动导入 `security/openldap/bootstrap/admin-entry.ldif`，已初始化的库仍需手动导入一次。在新宿主上排查启动失败前，先读这一节。GitLab/Runner 仅 `sit` 档案启动，本机 `local` 访问 `gitlab.glseven.local:8080` 返回 502 属预期。

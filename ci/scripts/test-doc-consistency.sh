@@ -39,4 +39,36 @@ grep -Eq "(^|[^0-9])${server_count} 个 server 块" "$ROOT/portal/docker-compose
 grep -Fq -- '--drop' "$ROOT/README.md" || fail "README Mongo 恢复缺少 --drop 提示"
 grep -Fq '未导出' "$ROOT/README.md" || fail "README 恢复命令缺少 DOCKER_VOLUME 提示"
 
+# stream 转发条数注释（与 portal compose 的 15 条 stream 一致）
+grep -Fq '15 条转发' "$ROOT/portal/conf/nginx.conf" || fail "nginx.conf stream 注释未更新为 15 条"
+! grep -Fq '17 条转发' "$ROOT/portal/conf/nginx.conf" || fail "nginx.conf stream 注释仍有旧计数 17 条"
+
+# 凭据 / 版本文档漂移
+grep -Fq '2.6.15' "$ROOT/README.md" || fail "README 未说明 OpenLDAP 2.6.15"
+! grep -Fq 'security/env/openldap.env' "$ROOT/README.md" || fail "README 仍把凭据指向 security/env/openldap.env"
+grep -Fq 'runtime/keycloak/glseven-realm.json' "$ROOT/README.md" || fail "README 未说明 Keycloak realm 渲染位置"
+grep -Fq 'runtime/mysqld-exporter/my.cnf' "$ROOT/README.md" || fail "README 未说明 mysqld-exporter 运行时配置来源"
+! grep -Eq 'admin123|Demo@2026' "$ROOT/README.md" || fail "README 仍含明文默认口令示例"
+for key in MYSQL_ROOT_PASSWORD MYSQL_XXL_PASSWORD MYSQL_NACOS_PASSWORD MYSQL_KEYCLOAK_PASSWORD \
+  MYSQL_EXPORTER_PASSWORD MONGO_ROOT_USERNAME MONGO_ROOT_PASSWORD MONGO_EXPRESS_PASSWORD \
+  RABBITMQ_DEFAULT_PASS NACOS_SERVICE_PASSWORD NACOS_AUTH_TOKEN \
+  XXL_JOB_GROUP_ACCESS_TOKEN GRAFANA_ADMIN_PASSWORD KEYCLOAK_ADMIN_PASSWORD \
+  KEYCLOAK_CLIENT_SECRET_GRAFANA KEYCLOAK_CLIENT_SECRET_GITLAB KEYCLOAK_CLIENT_SECRET_PORTAINER \
+  LDAP_ADMIN_PASSWORD; do
+  grep -Fq "$key" "$ROOT/README.md" || fail "README 轮换清单缺少 $key"
+done
+
+for doc in AGENTS.md CLAUDE.md .omc/skills/glseven-docker-ops/SKILL.md; do
+  grep -Fq 'XXL_JOB_GROUP_ACCESS_TOKEN' "$ROOT/$doc" || fail "$doc 未更新为 profile 键 XXL_JOB_GROUP_ACCESS_TOKEN"
+  ! grep -Fq 'XXL_JOB_ACCESS_TOKEN' "$ROOT/$doc" || fail "$doc 仍引用退役键 XXL_JOB_ACCESS_TOKEN"
+done
+! grep -Fq 'XXL_JOB_ACCESS_TOKEN' "$ROOT/README.md" || fail "README 仍引用退役键 XXL_JOB_ACCESS_TOKEN"
+
+keycloak_readme="$ROOT/security/keycloak/README.md"
+grep -Fq 'KEYCLOAK_ADMIN_PASSWORD' "$keycloak_readme" || fail "keycloak README 未说明 bootstrap 口令来自 profile"
+grep -Fq -- '--password "$KEYCLOAK_ADMIN_PASSWORD"' "$keycloak_readme" || fail "keycloak README kcadm 示例未使用 profile 变量"
+grep -Fq 'KEYCLOAK_CLIENT_SECRET_GRAFANA' "$keycloak_readme" || fail "keycloak README 未说明 client secret profile 键"
+! grep -Eq 'glseven_keycloak_2026|d348f0c97b724c003df3d8cf565c846c|6c1af1f290c7b3747c0589a64759fe27|6ea86a3e30bf75fdabab1f8a6e3447d0' "$keycloak_readme" ||
+  fail "keycloak README 仍含明文凭据"
+
 printf 'doc consistency tests: OK\n'

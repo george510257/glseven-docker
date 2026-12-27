@@ -8,7 +8,7 @@ fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 expected_images() {
   cat <<'EOF'
 apps/docker-compose.yml|moontv|ghcr.io/moontechlab/lunatv:v100.1.3
-apps/docker-compose.yml|iptv|akiralereal/iptv:4.15.0
+apps/docker-compose.yml|iptv|akiralereal/iptv:5.30.0
 infra/docker-compose.yml|mysql|mysql:26.10.0
 infra/docker-compose.yml|redis|redis:8.12.2
 infra/docker-compose.yml|mongo|mongo:9.0.9
@@ -32,7 +32,7 @@ platform/docker-compose.yml|adminer|adminer:6.3.2
 platform/docker-compose.yml|mongo-express|mongo-express:1.0.2
 platform/docker-compose.yml|gitlab|gitlab/gitlab-ce:19.7.0-ce.0
 platform/docker-compose.yml|gitlab-runner|gitlab/gitlab-runner:v19.7.0
-portal/docker-compose.yml|nginx|nginx:1.30.4
+portal/docker-compose.yml|nginx|nginx:1.30.9
 security/docker-compose.yml|openldap|osixia/openldap:2.6.15
 security/docker-compose.yml|php-ldap-admin|phpldapadmin/phpldapadmin:2.3.13
 security/docker-compose.yml|keycloak|keycloak/keycloak:26.8.4
