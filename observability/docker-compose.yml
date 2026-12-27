@@ -17,7 +17,7 @@ services:
 
   prometheus:
     extends: *healthy
-    image: prom/prometheus:v3.14.0
+    image: prom/prometheus:v3.17.0
     container_name: prometheus
     hostname: prometheus
     command:
@@ -37,7 +37,7 @@ services:
 
   grafana:
     extends: *healthy
-    image: grafana/grafana:13.2.1
+    image: grafana/grafana:13.4.1
     container_name: grafana
     hostname: grafana
     environment:
@@ -61,7 +61,7 @@ services:
 
   node-exporter:
     extends: *healthy
-    image: prom/node-exporter:v1.9.1
+    image: prom/node-exporter:v1.13.1
     container_name: node-exporter
     hostname: node-exporter
     pid: host
@@ -85,7 +85,7 @@ services:
 
   cadvisor:
     extends: *healthy
-    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    image: ghcr.io/google/cadvisor:v0.62.0
     container_name: cadvisor
     hostname: cadvisor
     privileged: true
@@ -109,7 +109,7 @@ services:
 
   mysqld-exporter:
     extends: *healthy
-    image: prom/mysqld-exporter:v0.17.2
+    image: prom/mysqld-exporter:v0.21.0
     container_name: mysqld-exporter
     hostname: mysqld-exporter
     command: ["--config.my-cnf=/etc/mysqld-exporter/my.cnf"]
@@ -127,7 +127,7 @@ services:
 
   redis-exporter:
     extends: *healthy
-    image: oliver006/redis_exporter:v1.67.0
+    image: oliver006/redis_exporter:v1.100.0
     container_name: redis-exporter
     hostname: redis-exporter
     environment:
@@ -145,7 +145,7 @@ services:
 
   mongodb-exporter:
     extends: *healthy
-    image: percona/mongodb_exporter:0.43.0
+    image: percona/mongodb_exporter:0.56.0
     container_name: mongodb-exporter
     hostname: mongodb-exporter
     environment:
@@ -163,7 +163,7 @@ services:
 
   blackbox-exporter:
     extends: *healthy
-    image: prom/blackbox-exporter:v0.27.0
+    image: prom/blackbox-exporter:v0.30.0
     container_name: blackbox-exporter
     hostname: blackbox-exporter
     volumes:
