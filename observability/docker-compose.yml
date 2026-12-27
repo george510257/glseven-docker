@@ -86,6 +86,10 @@ services:
   cadvisor:
     extends: *healthy
     image: ghcr.io/google/cadvisor:v0.62.0
+    # v0.62 的 fs 用量采集（container_fs_*）扫描宿主 overlay2 目录需 1-2 分钟，
+    # 导致 /metrics 超过 Prometheus 10s 抓取超时且内存触顶 256M；仪表盘/规则不使用
+    # container_fs_*，故禁用 disk 指标组（保留 cpu/memory/oom 等容器指标）。
+    command: ["--disable_metrics=disk"]
     container_name: cadvisor
     hostname: cadvisor
     privileged: true
