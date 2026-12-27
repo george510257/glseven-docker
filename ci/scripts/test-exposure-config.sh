@@ -22,8 +22,10 @@ for key in "${PROFILE_REQUIRED_KEYS[@]}"; do
   grep -q "^${key}=" "$ROOT/.env.sit.example" || fail "sit 示例缺少 $key"
 done
 grep -q 'GF_SECURITY_ADMIN_PASSWORD' "$ROOT/observability/docker-compose.yml" || fail "Grafana 未注入管理员口令"
-grep -q 'XXL_JOB_ACCESS_TOKEN' "$ROOT/platform/xxl-job-admin/application.properties" || fail "xxl-job properties 未引用 XXL_JOB_ACCESS_TOKEN"
-grep -q 'XXL_JOB_ACCESS_TOKEN' "$ROOT/platform/docker-compose.yml" || fail "platform compose 未注入 XXL_JOB_ACCESS_TOKEN"
+! grep -q 'XXL_JOB_ACCESS_TOKEN' "$ROOT/platform/xxl-job-admin/application.properties" || fail "xxl-job properties 仍引用退役键 XXL_JOB_ACCESS_TOKEN"
+! grep -q 'xxl\.job\.accessToken' "$ROOT/platform/xxl-job-admin/application.properties" || fail "xxl-job properties 仍含退役属性 xxl.job.accessToken"
+! grep -q 'XXL_JOB_ACCESS_TOKEN' "$ROOT/platform/docker-compose.yml" || fail "platform compose 仍注入退役键 XXL_JOB_ACCESS_TOKEN"
+! grep -q 'xxl\.job\.accessToken' "$ROOT/platform/docker-compose.yml" || fail "platform compose 仍含退役属性 xxl.job.accessToken"
 grep -q 'KC_BOOTSTRAP_ADMIN_PASSWORD' "$ROOT/security/docker-compose.yml" || fail "Keycloak 未注入 bootstrap 口令"
 
 ! grep -q '^KC_BOOTSTRAP_ADMIN_PASSWORD=' "$ROOT/security/env/keycloak.env" || fail "keycloak.env 不应重复定义 bootstrap 口令"

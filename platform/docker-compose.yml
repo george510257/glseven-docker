@@ -47,11 +47,10 @@ services:
 
   xxl-job-admin:
     extends: *healthy
-    image: xuxueli/xxl-job-admin:3.4.2
+    image: xuxueli/xxl-job-admin:3.5.0
     container_name: xxl-job-admin
     hostname: xxl-job-admin
     environment:
-      XXL_JOB_ACCESS_TOKEN: ${XXL_JOB_ACCESS_TOKEN:-default_token}
       XXL_DB_PASSWORD: ${MYSQL_XXL_PASSWORD:?MYSQL_XXL_PASSWORD is required (set it in the active profile)}
     volumes:
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/xxl-job-admin/logs:/data/applogs

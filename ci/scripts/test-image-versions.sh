@@ -25,7 +25,7 @@ observability/docker-compose.yml|blackbox-exporter|prom/blackbox-exporter:v0.30.
 observability/docker-compose.yml|filebeat|docker.elastic.co/beats/filebeat:9.6.0
 observability/docker-compose.yml|elk|sebp/elk:9.5.9
 platform/docker-compose.yml|nacos|nacos/nacos-server:v3.3.1
-platform/docker-compose.yml|xxl-job-admin|xuxueli/xxl-job-admin:3.4.2
+platform/docker-compose.yml|xxl-job-admin|xuxueli/xxl-job-admin:3.5.0
 platform/docker-compose.yml|nexus3|sonatype/nexus3:3.99.2
 platform/docker-compose.yml|portainer|portainer/portainer-ce:2.45.6
 platform/docker-compose.yml|adminer|adminer:6.3.2

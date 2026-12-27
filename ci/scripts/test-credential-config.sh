@@ -177,8 +177,8 @@ assert_contains "$platform_compose" 'GITLAB_OIDC_SECRET: ${KEYCLOAK_CLIENT_SECRE
   "gitlab must inject OIDC secret from profile"
 assert_contains "$platform_compose" 'XXL_DB_PASSWORD: ${MYSQL_XXL_PASSWORD:?' \
   "xxl-job-admin must inject DB password from profile"
-assert_contains "$platform_compose" 'XXL_JOB_ACCESS_TOKEN: ${XXL_JOB_ACCESS_TOKEN:-default_token}' \
-  "xxl-job-admin must keep access token injection for now"
+assert_not_contains "$platform_compose" 'XXL_JOB_ACCESS_TOKEN' \
+  "xxl-job-admin must not inject retired XXL_JOB_ACCESS_TOKEN"
 
 no_plaintext_env_key() {
   local file="$1" key="$2"
@@ -200,6 +200,10 @@ assert_contains "$xxl_props" 'spring.datasource.password=${XXL_DB_PASSWORD}' \
   "xxl-job properties must use XXL_DB_PASSWORD placeholder"
 assert_not_contains "$xxl_props" 'spring.datasource.password=xxl_job' \
   "xxl-job properties must not contain default DB password"
+assert_not_contains "$xxl_props" 'xxl.job.accessToken' \
+  "xxl-job properties must not contain retired global access token"
+assert_not_contains "$xxl_props" 'XXL_JOB_ACCESS_TOKEN' \
+  "xxl-job properties must not reference retired XXL_JOB_ACCESS_TOKEN"
 
 # ---- security 域：openldap v2 bootstrap / phpLDAPadmin / keycloak 凭据收口 ----
 security_compose="$(cat "$ROOT/security/docker-compose.yml")"

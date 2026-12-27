@@ -47,6 +47,7 @@ required_new_keys=(
   KEYCLOAK_CLIENT_SECRET_GRAFANA
   KEYCLOAK_CLIENT_SECRET_GITLAB
   KEYCLOAK_CLIENT_SECRET_PORTAINER
+  XXL_JOB_GROUP_ACCESS_TOKEN
 )
 
 assert_required_key() {
@@ -60,9 +61,12 @@ assert_required_key() {
 for key in "${required_new_keys[@]}"; do
   assert_required_key "$key" || fail "PROFILE_REQUIRED_KEYS missing $key"
 done
-for key in DOCKER_VOLUME DOCKER_ROOT_DIR REDIS_PASSWORD PORT_BIND_IP GRAFANA_ADMIN_PASSWORD XXL_JOB_ACCESS_TOKEN KEYCLOAK_ADMIN_PASSWORD; do
+for key in DOCKER_VOLUME DOCKER_ROOT_DIR REDIS_PASSWORD PORT_BIND_IP GRAFANA_ADMIN_PASSWORD KEYCLOAK_ADMIN_PASSWORD; do
   assert_required_key "$key" || fail "PROFILE_REQUIRED_KEYS must retain $key"
 done
+if assert_required_key XXL_JOB_ACCESS_TOKEN; then
+  fail "PROFILE_REQUIRED_KEYS must not contain retired XXL_JOB_ACCESS_TOKEN"
+fi
 
 empty_root="$tmp/empty-root"
 mkdir -p "$empty_root"
@@ -104,7 +108,7 @@ cat > "$strong_profile" <<'EOF'
 PORT_BIND_IP=127.0.0.1
 REDIS_PASSWORD=StR0ng-Red1s-Value
 GRAFANA_ADMIN_PASSWORD=StR0ng-Gr4fana-Value
-XXL_JOB_ACCESS_TOKEN=StR0ng-Xxl-T0ken
+XXL_JOB_GROUP_ACCESS_TOKEN=StR0ng-Xxl-T0ken
 KEYCLOAK_ADMIN_PASSWORD=StR0ng-Keycloak-Value
 MYSQL_ROOT_PASSWORD=StR0ng-Mysql-Value
 EOF
