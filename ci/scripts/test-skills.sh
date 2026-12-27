@@ -33,17 +33,42 @@ grep -q '29092' skills/glseven-env/references/connect-recipes.md || fail "connec
 grep -q 'NACOS_USERNAME' skills/glseven-env/references/connect-recipes.md || fail "connect-recipes 未写 NACOS_USERNAME"
 grep -q 'REDIS_PASSWORD' skills/glseven-env/references/connect-recipes.md || fail "connect-recipes 未写 REDIS_PASSWORD"
 
-# 凭据泄漏：从仓库现有文件动态取值，不在测试里硬编码
-for secret in \
-  "$(grep -h '^REDIS_PASSWORD=' .env.local.example .env.sit.example 2>/dev/null | head -n 1 | cut -d= -f2-)" \
-  "$(grep -h '^NACOS_AUTH_TOKEN=' platform/env/nacos.env 2>/dev/null | head -n 1 | cut -d= -f2-)" \
-  "$(grep -h '^NACOS_AUTH_IDENTITY_VALUE=' platform/env/nacos.env 2>/dev/null | head -n 1 | cut -d= -f2-)"; do
-  [[ -n "$secret" ]] || continue
-  if grep -R -F -q -- "$secret" skills; then
-    fail "skills/ 中出现真实凭据：$secret"
-  fi
+# 凭据泄漏：示例档案的凭据键必须是 CHANGE_ME 占位，且任何凭据值（含占位）都不得出现在 skills/
+example_secret_count=0
+for example in .env.local.example .env.sit.example; do
+  [[ -f "$example" ]] || fail "缺少 $example"
+  while IFS= read -r line; do
+    key="${line%%=*}"
+    value="${line#*=}"
+    case "$key" in
+      *PASSWORD*|*PASS*|*SECRET*|*TOKEN*|*APP_KEY*) ;;
+      *) continue ;;
+    esac
+    case "$value" in
+      *CHANGE_ME*) ;;
+      *) fail "$example 的 $key 必须使用 CHANGE_ME 占位，实际: $value" ;;
+    esac
+    if grep -R -F -q -- "$value" skills; then
+      fail "skills/ 中出现凭据值（含占位）：$value"
+    fi
+    example_secret_count=$((example_secret_count + 1))
+  done < <(grep -E '^[A-Za-z0-9_]+=' "$example")
 done
+[[ "$example_secret_count" -gt 0 ]] || fail "未从示例档案找到任何凭据占位"
 pass "skills/ 无已知凭据"
+
+# 凭据位置：skills 只指向 gitignored profile，不指向 tracked env 文件，也不得引用退役键
+grep -q '\.env\.<profile>' skills/glseven-env/SKILL.md || fail "glseven-env/SKILL.md 未写 profile 读取约定"
+if grep -R -q '默认凭据在' skills; then
+  fail "skills/ 仍把默认凭据指向 tracked env 文件"
+fi
+if grep -R -n -E '(infra/env/(mysql|mongo|rabbitmq)\.env|platform/env/nacos\.env|security/env/openldap\.env)' skills; then
+  fail "skills/ 仍把凭据位置指向 tracked env 文件"
+fi
+if grep -R -q 'APISIX_ADMIN_KEY' skills .omc; then
+  fail "skills/.omc 仍引用退役键 APISIX_ADMIN_KEY"
+fi
+pass "skills 凭据位置指向 profile"
 
 check_skill_frontmatter skills/glseven-deploy skills/glseven-deploy/SKILL.md
 pass "glseven-deploy frontmatter"

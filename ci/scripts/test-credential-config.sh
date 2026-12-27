@@ -347,4 +347,126 @@ else
   printf 'NOTE: chmod is a no-op on this filesystem; skipping mode assertion\n'
 fi
 
+# ---- apps：moontv 凭据收口 ----
+[ -f "$ROOT/apps/env/moontv.env" ] || fail "missing apps/env/moontv.env"
+if grep -qE '^[[:space:]]*(export[[:space:]]+)?(USERNAME|PASSWORD)=' "$ROOT/apps/env/moontv.env"; then
+  fail "apps/env/moontv.env must not define plaintext USERNAME/PASSWORD"
+fi
+assert_contains "$(cat "$ROOT/apps/env/moontv.env")" 'NEXT_PUBLIC_STORAGE_TYPE=redis' \
+  "apps/env/moontv.env must keep non-secret config"
+apps_compose="$(cat "$ROOT/apps/docker-compose.yml")"
+assert_contains "$apps_compose" 'USERNAME: ${MOONTV_USERNAME:?' \
+  "moontv must inject USERNAME from profile"
+assert_contains "$apps_compose" 'PASSWORD: ${MOONTV_PASSWORD:?' \
+  "moontv must inject PASSWORD from profile"
+
+# ---- skills / .omc：凭据位置约定 ----
+env_skill="$(cat "$ROOT/skills/glseven-env/SKILL.md")"
+assert_not_contains "$env_skill" '默认凭据在 glseven-docker' \
+  "glseven-env SKILL.md must not point default credentials at tracked env"
+assert_not_contains "$env_skill" '只有默认值' \
+  "glseven-env SKILL.md must not claim tracked env carries default credentials"
+assert_contains "$env_skill" 'gitignored profile' \
+  "glseven-env SKILL.md must document reading credentials from gitignored profile"
+assert_contains "$env_skill" '.env.<profile>' \
+  "glseven-env SKILL.md must document profile file naming"
+
+endpoints="$(cat "$ROOT/skills/glseven-env/references/endpoints.md")"
+for tracked_ref in infra/env/mysql.env infra/env/mongo.env infra/env/rabbitmq.env platform/env/nacos.env security/env/openldap.env; do
+  assert_not_contains "$endpoints" "$tracked_ref" \
+    "endpoints.md must not point credentials at tracked $tracked_ref"
+done
+assert_contains "$endpoints" '.env.<profile>' \
+  "endpoints.md must point credentials at profile"
+
+omc_skill="$(cat "$ROOT/.omc/skills/glseven-docker-ops/SKILL.md")"
+assert_not_contains "$omc_skill" 'APISIX_ADMIN_KEY' \
+  ".omc glseven-docker-ops SKILL.md must not mention retired APISIX_ADMIN_KEY"
+
+# ---- total scan：tracked env/模板/配置/技能不再残留明文凭据 ----
+# compose 中允许保留 ${VAR:-弱默认} fallback；这里只拦截非 fallback 的已知明文。
+# 过渡期未纳入：security/openldap/bootstrap/admin-entry.ldif（OpenLDAP 升级任务重写）与仓库 README（文档任务修正）。
+secret_assign_re='^[[:space:]]*(export[[:space:]]+)?["]?[A-Za-z0-9_.-]*(PASSWORD|PASS|SECRET|TOKEN|APP_KEY|BINDCREDENTIAL)[A-Za-z0-9_.-]*["]?[[:space:]]*=[[:space:]]*[^[:space:]]'
+scan_list="$tmp/total-scan-files"
+: > "$scan_list"
+env_count=0
+while IFS= read -r rel; do
+  [ -n "$rel" ] || continue
+  [ -f "$ROOT/$rel" ] || fail "total scan: missing tracked env file $rel"
+  if grep -qiE "$secret_assign_re" "$ROOT/$rel"; then
+    fail "total scan: $rel must not contain plaintext credentials"
+  fi
+  printf '%s\n' "$rel" >> "$scan_list"
+  env_count=$((env_count + 1))
+done < <(cd "$ROOT" && git ls-files '*/env/*.env')
+[ "$env_count" -gt 0 ] || fail "total scan: no tracked */env/*.env files found"
+
+for rel in \
+  infra/rabbitmq/conf.d/10-ldap.conf.tmpl \
+  observability/grafana/conf/config/grafana.ini \
+  observability/mysqld-exporter/conf/my.cnf.tmpl \
+  platform/xxl-job-admin/application.properties \
+  security/keycloak/import/glseven-realm.json.tmpl \
+  skills/glseven-env/SKILL.md \
+  skills/glseven-env/references/endpoints.md \
+  skills/glseven-env/references/connect-recipes.md \
+  skills/glseven-env/references/troubleshooting.md \
+  .omc/skills/glseven-docker-ops/SKILL.md; do
+  [ -f "$ROOT/$rel" ] || fail "total scan: missing $rel"
+  printf '%s\n' "$rel" >> "$scan_list"
+done
+
+for literal in \
+  'root:root' \
+  'password=exporter' \
+  'password: admin' \
+  'other_bind.password = admin' \
+  '"bindCredential": ["admin"]' \
+  '"bindCredential":["admin"]' \
+  'ADMIN_PASSWORD: "${XXL_JOB_ACCESS_TOKEN' \
+  'd348f0c97b724c003df3d8cf565c846c' \
+  '6c1af1f290c7b3747c0589a64759fe27' \
+  '6ea86a3e30bf75fdabab1f8a6e3447d0' \
+  'glseven_redis_2024' \
+  'glseven_keycloak_2026' \
+  'Kx7Qm2Wv9Rn4Tz' \
+  'PjCn1tcCtrAV+m1Xx2f5abJ5IW1phjZumvLqXaDDTKq4RqLUGV8ab7PnoSkwKfFp' \
+  'JuwqTpSGIF7MzSy8IZTR1mElOXV4tSGZfyQiX44Rb88=' \
+  'LDAP_PASSWORD=admin' \
+  'LDAP_ADMIN_PASSWORD=admin' \
+  'KC_DB_PASSWORD=keycloak' \
+  'ME_CONFIG_BASICAUTH_PASSWORD=admin' \
+  'ME_CONFIG_MONGODB_ADMINPASSWORD=root' \
+  'MYSQL_SERVICE_PASSWORD=nacos' \
+  'MYSQL_ROOT_PASSWORD=root' \
+  'MONGO_INITDB_ROOT_PASSWORD=root' \
+  'spring.datasource.password=xxl_job'; do
+  while IFS= read -r rel; do
+    if grep -F -q -- "$literal" "$ROOT/$rel"; then
+      fail "total scan: $rel contains known plaintext credential: $literal"
+    fi
+  done < "$scan_list"
+done
+
+for rel in \
+  apps/docker-compose.yml \
+  infra/docker-compose.yml \
+  observability/docker-compose.yml \
+  platform/docker-compose.yml \
+  security/docker-compose.yml; do
+  [ -f "$ROOT/$rel" ] || fail "total scan: missing $rel"
+  for literal in \
+    'root:root' \
+    'password=exporter' \
+    'password: admin' \
+    '"bindCredential": ["admin"]' \
+    'd348f0c97b724c003df3d8cf565c846c' \
+    '6c1af1f290c7b3747c0589a64759fe27' \
+    '6ea86a3e30bf75fdabab1f8a6e3447d0'; do
+    if grep -F -q -- "$literal" "$ROOT/$rel"; then
+      fail "total scan: $rel contains known plaintext credential: $literal"
+    fi
+  done
+done
+
 printf 'credential config tests: OK\n'

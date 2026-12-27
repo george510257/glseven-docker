@@ -24,6 +24,9 @@ services:
       - env/moontv.env
     # redis 在 infra 域：跨 compose project 不写 depends_on，由 BASE 先于 DEFERRED 启动时序 + restart: always 兜底。
     environment:
+      # 登录凭据来自 gitignored profile；:? 在缺失/为空时让启动直接失败。
+      USERNAME: ${MOONTV_USERNAME:?MOONTV_USERNAME is required (set it in the active profile)}
+      PASSWORD: ${MOONTV_PASSWORD:?MOONTV_PASSWORD is required (set it in the active profile)}
       # Overrides REDIS_URL from moontv.env; password sourced from .env (REDIS_PASSWORD).
       REDIS_URL: "redis://:${REDIS_PASSWORD:-glseven_redis_2024}@redis:6379"
     networks:

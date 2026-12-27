@@ -24,7 +24,7 @@ description: 连接或排查 glseven 测试环境的 MySQL、Redis、Nacos、Kaf
 
 - local：本机 macOS，宿主入口 `127.0.0.1`。
 - sit：legion，宿主入口 `192.168.31.100`。
-- 机器相关值（宿主地址、`REDIS_PASSWORD` 等）只在 glseven-docker 的 `.env.local` / `.env.sit`；受跟踪的 `*/env/*.env` 只有默认值。
+- 机器相关值与全部凭据（宿主地址、`REDIS_PASSWORD`、各服务口令/密钥）只在 glseven-docker 根目录的 gitignored profile `.env.<profile>`（`.env.local` / `.env.sit`）；受跟踪的 `*/env/*.env` 只有非敏感配置。
 
 ## 端点速查
 
@@ -39,8 +39,8 @@ description: 连接或排查 glseven 测试环境的 MySQL、Redis、Nacos、Kaf
 
 ## 凭据规则
 
-- 默认凭据在 glseven-docker 的 `*/env/*.env`，文件头有 WARNING；生产前必须修改。
-- 机器相关密码在根 `.env.<profile>`（如 `REDIS_PASSWORD`）。
+- 所有服务端凭据只在 glseven-docker 根目录的 gitignored profile（`.env.<profile>`，如 `.env.local` / `.env.sit`，权限 600）；compose 通过 `environment:` 以 `${VAR:?}` 注入，受跟踪的 `*/env/*.env` 不再保存默认凭据。
+- 读取约定：在 glseven-docker 根目录读取当前档案的 `.env.<profile>`（`bash startup.sh --profile <local|sit>` 选择档案，之后沿用 `.glseven-profile`）；服务端凭据只取所需的单个键（如 `REDIS_PASSWORD`、`MYSQL_ROOT_PASSWORD`、`MOONTV_PASSWORD`），不要写入代码、技能或日志。
 - 使用方自己的密码放部署目录的 gitignored `.env`（权限 600），不要写进仓库或技能。
 - Nacos 客户端用户名/密码由环境维护者在控制台初始化；不要把服务器端 `NACOS_AUTH_TOKEN` 复制给使用方。
 

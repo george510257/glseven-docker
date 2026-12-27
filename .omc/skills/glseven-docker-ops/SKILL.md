@@ -64,6 +64,7 @@ for f in */docker-compose.yml; do docker compose --env-file .env.local -f "$f" c
 
 ### 凭据与探针
 
+- 凭据单一来源：`*/env/*.env` 不得写口令/密钥，统一放 gitignored profile 并在 compose `environment:` 用 `${VAR:?}` 注入（含 `MOONTV_USERNAME` / `MOONTV_PASSWORD`）；`bash ci/scripts/test-credential-config.sh` 会扫描明文残留。
 - Keycloak 口令只保留 profile 一处，`security/env/keycloak.env` 不再重复定义。
 - Grafana / Keycloak 管理员口令仅首次初始化生效；存量实例用 `docker exec grafana grafana cli admin reset-admin-password <pw>`。
 - 探针必须匹配镜像实际工具：nginx 用 `bash /dev/tcp`，filebeat 用自带子命令。
@@ -79,7 +80,7 @@ for f in */docker-compose.yml; do docker compose --env-file .env.local -f "$f" c
 - 入口 `ssh legion`（192.168.31.100，用户 admin）；root SSH 不可用，sudo 需要密码。非交互用 `sudo -S` 从 600 权限的文件读口令，**不要把口令写进命令行或仓库**。
 - 服务器仓库的 origin 是 GitHub；部署 = `git fetch origin && git merge --ff-only origin/develop && sudo bash startup.sh --profile sit`。
 - **sudo 跑 git 合并会让新文件归 root**：结束后必须 `chown -R 1000:1000 /vol1/1000/glseven-docker`，`.env.sit` 保持 600；否则后续 admin 的 git pull 会因权限失败。
-- 升级档案只追加缺失键（`PORT_BIND_IP`、`GRAFANA_ADMIN_PASSWORD`、`APISIX_ADMIN_KEY`、`XXL_JOB_ACCESS_TOKEN`、`KEYCLOAK_ADMIN_PASSWORD`），不要覆盖既有值。
+- 升级档案只追加缺失键（`PORT_BIND_IP`、`GRAFANA_ADMIN_PASSWORD`、`XXL_JOB_ACCESS_TOKEN`、`KEYCLOAK_ADMIN_PASSWORD` 等，完整清单见 `common/preflight.sh` 的 `PROFILE_REQUIRED_KEYS`），不要覆盖既有值。
 - 组合式远程命令（scp + 写口令文件 + rm 串在一起）容易被权限分类器拦截，拆成单步执行。
 
 ## 运行时验证清单（sit）
