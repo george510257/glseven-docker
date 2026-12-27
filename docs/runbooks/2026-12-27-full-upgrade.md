@@ -48,7 +48,7 @@ ssh 192.168.31.100
 cd /vol1/1000/glseven-docker
 
 PROFILE=.env.sit
-envget() { grep -E "^[[:space:]]*(export[[:space:]]+)?$1=" "$PROFILE" | tail -1 | cut -d= -f2-; }
+envget() { sed -nE 's/^[[:space:]]*(export[[:space:]]+)?'"$1"'=//p' "$PROFILE" | tail -1 | sed -E 's/\r$//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/'; }
 DOCKER_VOLUME="$(envget DOCKER_VOLUME)"
 echo "DOCKER_VOLUME=$DOCKER_VOLUME"
 
@@ -112,7 +112,7 @@ chmod 600 /vol1/1000/glseven-docker/.env.sit
 
 1. `.env.sit` 是 gitignored 文件（`.gitignore` 的 `.env.*`，`!*.example` 除外），权限必须 `600`，不要把内容粘贴到仓库或日志。
 2. **保留现有值，只在文件末尾追加缺失键**；不得覆盖已有键、不得轮换口令值。若同名键已存在，保持原行不动（值可能与新增默认不同，以宿主现有值为准）。
-3. 文件可能包含 `$ & / @ : # %` 等字符的口令：**不要 `source .env.sit`**（会被 shell 展开/截断）；用下方 `envget`（逐行 `grep`+`cut`，不执行文件），写入用 `printf` 追加原始值。若值含空格或首尾引号，写入时用单引号包裹（`runtime-config.sh` 的 `profile_value` 与 Compose 都会去外层引号）。
+3. 文件可能包含 `$ & / @ : # %` 等字符的口令：**不要 `source .env.sit`**（会被 shell 展开/截断）；用下方 `envget`（逐行解析，不执行文件），写入用 `printf` 追加原始 `KEY=VALUE` 行，不要加行内注释。`envget` 与 `runtime-config.sh` 的 `profile_value` 行为一致：去掉行尾 CR/空白及最外层一对匹配的单/双引号（Compose `--env-file` 同样去外层引号）；不要把引号当作值的一部分，值本身以引号开头和结尾时不要额外再加引号。值含内部空格直接原样写入；仅需保留首尾空白时才用一对匹配引号包裹。读取器不剥离行内 `#` 之后内容，因此不要写行内注释。
 4. 删除旧的 `XXL_JOB_ACCESS_TOKEN`（如存在）；3.5.0 已改用 `XXL_JOB_GROUP_ACCESS_TOKEN`（按执行器配置，写入数据库，不由 compose 注入）。
 5. 每次改动后检查：必填键齐全、无重复键、无旧键、权限 600。
 
@@ -169,7 +169,7 @@ chmod 600 /vol1/1000/glseven-docker/.env.sit
 cd /vol1/1000/glseven-docker
 PROFILE=.env.sit
 PRE_UPGRADE_SHA="$(sudo cat /vol1/1000/pre-upgrade-20261227.sha)"
-envget() { grep -E "^[[:space:]]*(export[[:space:]]+)?$1=" "$PROFILE" | tail -1 | cut -d= -f2-; }
+envget() { sed -nE 's/^[[:space:]]*(export[[:space:]]+)?'"$1"'=//p' "$PROFILE" | tail -1 | sed -E 's/\r$//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/'; }
 gitget() {
   git -c safe.directory="$PWD" show "$PRE_UPGRADE_SHA:$1" 2>/dev/null |
     grep -E "^[[:space:]]*$2=" | tail -1 | cut -d= -f2-
@@ -290,7 +290,7 @@ chmod 600 "$PROFILE"
 cd /vol1/1000/glseven-docker
 PROFILE=.env.sit
 chmod 600 "$PROFILE"
-envget() { grep -E "^[[:space:]]*(export[[:space:]]+)?$1=" "$PROFILE" | tail -1 | cut -d= -f2-; }
+envget() { sed -nE 's/^[[:space:]]*(export[[:space:]]+)?'"$1"'=//p' "$PROFILE" | tail -1 | sed -E 's/\r$//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/'; }
 
 # 1) 必填键齐全（对照 common/preflight.sh 的 PROFILE_REQUIRED_KEYS，期望无输出）
 bash -c 'source common/preflight.sh
@@ -325,7 +325,10 @@ bash ci/scripts/test-credential-config.sh
 
 ```bash
 cd /vol1/1000/glseven-docker
-DOCKER_VOLUME="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?DOCKER_VOLUME=//p' .env.sit | tail -1)"
+PROFILE=.env.sit
+envget() { sed -nE 's/^[[:space:]]*(export[[:space:]]+)?'"$1"'=//p' "$PROFILE" | tail -1 | sed -E 's/\r$//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/'; }
+DOCKER_VOLUME="$(envget DOCKER_VOLUME)"
+echo "DOCKER_VOLUME=$DOCKER_VOLUME"
 
 # 官方备份脚本：MySQL 全库 + Mongo archive + GitLab config（存在时）
 bash backup.sh --profile sit
@@ -386,7 +389,9 @@ docker network inspect glseven >/dev/null 2>&1 && echo 'network glseven still ex
 
 ```bash
 cd /vol1/1000/glseven-docker
-DOCKER_VOLUME="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?DOCKER_VOLUME=//p' .env.sit | tail -1)"
+PROFILE=.env.sit
+envget() { sed -nE 's/^[[:space:]]*(export[[:space:]]+)?'"$1"'=//p' "$PROFILE" | tail -1 | sed -E 's/\r$//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/'; }
+DOCKER_VOLUME="$(envget DOCKER_VOLUME)"
 echo "DOCKER_VOLUME=$DOCKER_VOLUME"
 ls -la "$DOCKER_VOLUME"
 
@@ -434,7 +439,7 @@ echo "startup exit: ${PIPESTATUS[0]}"
 2. **目录与 TLS**：`DIR_SPECS` 创建目录并设置属主（nexus3=200、prometheus=65534、grafana=472、elk=991、kafka=1000、phpldapadmin=82、openldap=911、gitlab=998 等，模式 755）；`ensure_openldap_tls_certs` 用宿主 `openssl` 在 `$DOCKER_VOLUME/openldap/certs/` 生成自签 `tls.crt`/`tls.key`/`ca.crt`（属主 911:911；非 root 无法 chown 时会 WARN 并放宽 key 644，Linux 上应以 root 执行）。
 3. **渲染运行时配置**：`render_runtime_config` 从模板 + `.env.sit` 生成 `runtime/rabbitmq/10-ldap.conf`（999:999, 600）、`runtime/mysqld-exporter/my.cnf`（65534:65534, 600）、`runtime/keycloak/glseven-realm.json`（1000:1000, 600），runtime 根目录 700。若报 `profile key ... is missing or empty` 或 `unresolved ${...}` 立即停止（检查 Step 3 的键值与 `LDAP_ADMIN_PASSWORD`/`MYSQL_EXPORTER_PASSWORD` 是否含 sed 特殊字符）。
 4. **网络与批次**：创建 `glseven` 网络；启动 BASE（infra + observability）；等待 MySQL healthy（最长 120s，超时 `Error: MySQL did not become healthy...` 会中止）；启动 DEFERRED（security + platform + apps）；最后 PORTAL（nginx）。GitLab/Runner 属 platform 且仅 sit 启动。
-5. 结束输出 `所有服务已启动！`。新数据卷首次初始化可能较慢（GitLab 首次 reconfigure 5-15 分钟、Nacos/Keycloak 迁移 1-3 分钟、ELK bootstrap 1-2 分钟）；继续执行 Step 6。任一组件启动/健康检查失败：先按 Step 7 的该组件回滚步骤处理，再回报 owner，不要反复盲目重建。
+5. 结束输出 `所有服务已启动！`。新数据卷首次初始化可能较慢（GitLab 首次 reconfigure 5-15 分钟、Nacos/Keycloak 迁移 1-3 分钟、ELK bootstrap 1-2 分钟）；继续执行 Step 6。任一组件启动/健康检查失败：先按 Step 7 回滚（默认 7.1 整栈回滚；仅当满足 7.2 前提且故障局限单个组件时才用 7.2），再回报 owner，不要反复盲目重建。
 
 ## 6. 验证清单
 
@@ -443,7 +448,7 @@ echo "startup exit: ${PIPESTATUS[0]}"
 ```bash
 cd /vol1/1000/glseven-docker
 PROFILE=.env.sit
-envget() { grep -E "^[[:space:]]*(export[[:space:]]+)?$1=" "$PROFILE" | tail -1 | cut -d= -f2-; }
+envget() { sed -nE 's/^[[:space:]]*(export[[:space:]]+)?'"$1"'=//p' "$PROFILE" | tail -1 | sed -E 's/\r$//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/'; }
 DOCKER_VOLUME="$(envget DOCKER_VOLUME)"
 LDAP_PW="$(envget LDAP_ADMIN_PASSWORD)"
 curl_host() { curl -sSL -o /dev/null -w '%{http_code} %{url_effective}\n' -H "Host: $1" "http://127.0.0.1:$2$3"; }
@@ -1019,14 +1024,17 @@ curl_host iptv.glseven.local 1905 /                             # 200
 
 ## 7. 回滚
 
-总原则：每个组件 `停止新服务 → 恢复旧目录（*.pre-20261227 改回原名；新失败目录挪开）→ 切回上一个 commit（旧镜像/旧配置）→ 重新启动`。本次直接重建，旧数据卷未被改写，因此回滚以旧目录 + 旧镜像 tag + 旧配置（含 `.env.sit` 备份）为准；**不要执行 `docker system prune`/删除旧镜像**，否则回滚无法离线拉起旧镜像。
+总原则：每个组件 `停止新服务 → 恢复旧目录（*.pre-20261227 改回原名；新失败目录挪开）→ 切回完整旧 commit 工作树（旧 compose/脚本/env/config/init.sql，旧镜像）→ 重新启动`。本次直接重建，旧数据卷未被改写，因此回滚以旧目录 + 旧镜像 tag + 旧完整工作树与旧配置（含 `.env.sit` 备份）为准；**不要执行 `docker system prune`/删除旧镜像**，否则回滚无法离线拉起旧镜像。**不能只回退单个 compose 文件**：旧 commit 的 compose 依赖同树内 tracked 的 `*/env/*.env`、`init.sql` 与旧配置挂载，必须整树恢复。
 
 ### 7.1 整栈回滚（推荐，验收失败时）
 
 ```bash
 cd /vol1/1000/glseven-docker
+PROFILE=.env.sit
 PRE_UPGRADE_SHA="$(sudo cat /vol1/1000/pre-upgrade-20261227.sha)"
-DOCKER_VOLUME="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?DOCKER_VOLUME=//p' .env.sit | tail -1)"
+envget() { sed -nE 's/^[[:space:]]*(export[[:space:]]+)?'"$1"'=//p' "$PROFILE" | tail -1 | sed -E 's/\r$//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/'; }
+DOCKER_VOLUME="$(envget DOCKER_VOLUME)"
+echo "DOCKER_VOLUME=$DOCKER_VOLUME"
 
 # 1) 停掉新栈（当前仓库/当前 .env.sit）
 sudo bash shutdown.sh --profile sit
@@ -1057,36 +1065,51 @@ bash ci/smoke-test.sh
 - 旧镜像若曾在宿主被清理，先 `docker compose --env-file .env.sit -f <域>/docker-compose.yml pull`（旧 commit 的 compose 使用旧 tag）；不要用新版本标签替代。
 - 回滚后 `external_url`/GitLab 等仍使用旧数据卷；若旧 GitLab/Keycloak/MySQL 数据目录完整，服务恢复为升级前状态。
 
-### 7.2 按组件回滚（仅单个组件验收失败时）
+### 7.2 按组件回滚（不推荐；须先恢复完整旧工作树，默认仍走 7.1）
 
-只回滚该组件，不影响其他已验收组件（前提：跨组件数据未被新版本改写，且失败组件使用独立旧卷）：
+**默认采用 7.1 整栈回滚。** 7.2 不是“只换一个 compose 文件”的原地降级：升级前 commit 的旧 compose 依赖同树内 tracked 的 `*/env/*.env`（如 `security/env/keycloak.env` 的 `KC_DB_PASSWORD`、`security/env/openldap.env` 的 `LDAP_ADMIN_PASSWORD`/`LDAP_DOMAIN`、`security/env/phpldapadmin.env` 的 `APP_KEY`、`platform/env/nacos.env` 的 `MYSQL_SERVICE_PASSWORD` 等）、`infra/mysql/docker-entrypoint-initdb.d/init.sql`、旧配置挂载（如 `observability/mysqld-exporter/conf/my.cnf`、`security/keycloak/import/glseven-realm.json`），且旧 `preflight.sh` 仍要求 `.env.sit` 含 `XXL_JOB_ACCESS_TOKEN`。本分支已把这些替换为凭据无关的 stub/模板；因此仅 `git checkout -- "$DOMAIN/docker-compose.yml"` 会让旧服务缺少凭据/配置/挂载文件而启动失败。
+
+只有在**已决定接受混合状态**（其余新组件容器继续运行，但仓库与 `.env.sit` 整体退回旧版本）且故障局限单个旧 commit 中存在同名 service 的组件时，才按以下步骤执行；执行前先恢复**完整旧工作树**与旧 `.env.sit`，绝不要只替换单个 compose 文件。若该组件有状态、其数据已被新版本写入，或跨组件依赖（MySQL ↔ Keycloak/Nacos/XXL-JOB、OpenLDAP ↔ PLA/Keycloak/RabbitMQ、Redis ↔ MoonTV、Mongo ↔ mongo-express/exporter）已被新版本改动，直接采用 7.1 整栈回滚。升级新增、旧 commit 中不存在的服务不适用 7.2。
 
 ```bash
 cd /vol1/1000/glseven-docker
-DOCKER_VOLUME="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?DOCKER_VOLUME=//p' .env.sit | tail -1)"
+PROFILE=.env.sit
 PRE_UPGRADE_SHA="$(sudo cat /vol1/1000/pre-upgrade-20261227.sha)"
+envget() { sed -nE 's/^[[:space:]]*(export[[:space:]]+)?'"$1"'=//p' "$PROFILE" | tail -1 | sed -E 's/\r$//; s/[[:space:]]+$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/'; }
+DOCKER_VOLUME="$(envget DOCKER_VOLUME)"
+echo "DOCKER_VOLUME=$DOCKER_VOLUME"
 
 # 示例组件变量：替换为 infra|observability|security|platform|apps|portal 与对应 service/目录名
+# DIR 必须与 4.3 的快照目录名一致；SERVICE 必须在旧 commit 的该域 compose 中存在且同名
 DOMAIN=platform
 SERVICE=nexus3
 DIR=nexus3
-COMPOSE_OPTS="--env-file .env.sit -f $DOMAIN/docker-compose.yml"
 
-# 1) 用当前版本停止该服务并移除其新容器
-sudo docker compose $COMPOSE_OPTS stop "$SERVICE"
-sudo docker compose $COMPOSE_OPTS rm -f "$SERVICE"
+# 1) 用当前版本停止该服务并移除其新容器（此时仍在新工作树）
+sudo docker compose --env-file "$PROFILE" -f "$DOMAIN/docker-compose.yml" stop "$SERVICE"
+sudo docker compose --env-file "$PROFILE" -f "$DOMAIN/docker-compose.yml" rm -f "$SERVICE"
 
 # 2) 新目录挪开，旧快照换回
 [ -e "$DOCKER_VOLUME/$DIR" ] && sudo mv "$DOCKER_VOLUME/$DIR" "$DOCKER_VOLUME/$DIR.failed-20261227"
 sudo mv "$DOCKER_VOLUME/$DIR.pre-20261227" "$DOCKER_VOLUME/$DIR"
 
-# 3) 若该域 compose/镜像 tag 有变更，先临时取旧 compose 文件（不改整个工作树可先记录，再按整栈回滚）：
-#    git -c safe.directory="$PWD" checkout -f "$PRE_UPGRADE_SHA" -- "$DOMAIN/docker-compose.yml"
-#    然后按旧配置启动该服务：
-#    sudo docker compose --env-file .env.sit -f "$DOMAIN/docker-compose.yml" up -d --remove-orphans
+# 3) 恢复完整旧工作树（旧 compose + 旧 env/*.env + init.sql + 旧配置挂载/模板）
+git -c safe.directory="$PWD" checkout -f "$PRE_UPGRADE_SHA"
+# 恢复旧 .env.sit（旧 preflight 需要 XXL_JOB_ACCESS_TOKEN 等旧必填键）
+cp -p .env.sit .env.sit.failed-20261227
+cp -p .env.sit.pre-20261227 .env.sit
+chmod 600 .env.sit
+sudo chown -R 1000:1000 /vol1/1000/glseven-docker
+
+# 4) 确认已切回完整旧树（核对旧文件存在；示例）
+git -c safe.directory="$PWD" log -1 --oneline
+test -f security/env/openldap.env && test -f infra/mysql/docker-entrypoint-initdb.d/init.sql && echo "old tree ok"
+
+# 5) 用旧树/旧 .env.sit 仅启动该旧服务；不要 --remove-orphans（同域其他新容器需保留）
+sudo docker compose --env-file .env.sit -f "$DOMAIN/docker-compose.yml" up -d --no-deps "$SERVICE"
 ```
 
-> 注意：`docker compose` 的 project/网络/固定 IP 由各域共享，跨组件依赖（MySQL ↔ Keycloak/Nacos/XXL-JOB、OpenLDAP ↔ PLA/Keycloak/RabbitMQ、Redis ↔ MoonTV、Mongo ↔ mongo-express/exporter）同时升级时的 schema/凭据可能已被新组件写入；若涉及有状态组件数据被写脏或相互依赖，直接采用 7.1 整栈回滚，不要只回滚一半。按组件回滚后仍要让 `bash ci/smoke-test.sh` 及相关 6.2 项通过。
+> 注意：完成第 3 步后仓库与 `.env.sit` 已整体回到 `$PRE_UPGRADE_SHA`，其余组件虽仍运行新版本，但当前工作树不再是升级后的版本；不要再对其余组件做半回滚或混用新 compose。若之后决定改为整栈回滚，按 7.1 恢复其余 `*.pre-20261227` 目录并核对旧树，但不要再次执行 7.1 的 `.env.sit` 交换步骤（7.2 已恢复旧 profile）。按组件回滚后仍要让 `bash ci/smoke-test.sh`（旧树版本）及相关 6.2 项通过，并记录混合状态与涉及组件。
 
 ### 7.3 不可逆项与 `deploy:sit:rollback`
 
