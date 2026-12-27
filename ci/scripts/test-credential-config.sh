@@ -208,8 +208,8 @@ no_plaintext_env_key security/env/openldap.env LDAP_ADMIN_PASSWORD_HASH
 no_plaintext_env_key security/env/phpldapadmin.env LDAP_PASSWORD
 no_plaintext_env_key security/env/phpldapadmin.env APP_KEY
 no_plaintext_env_key security/env/keycloak.env KC_DB_PASSWORD
-[ ! -e "$ROOT/security/openldap/bootstrap/admin-entry.ldif" ] ||
-  fail "admin-entry.ldif must be removed (v2 rootDN needs no entry; plaintext password)"
+[ -f "$ROOT/security/openldap/bootstrap/admin-entry.ldif" ] ||
+  fail "missing security/openldap/bootstrap/admin-entry.ldif (PLA rootDN login entry)"
 assert_contains "$security_compose" 'OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED: ${LDAP_ADMIN_PASSWORD_HASH:?' \
   "openldap must inject data root password hash from profile"
 assert_contains "$security_compose" 'OPENLDAP_BOOTSTRAP_CONFIG_ROOT_PASSWORD_HASHED: ${LDAP_ADMIN_PASSWORD_HASH:?' \
@@ -408,13 +408,26 @@ while IFS= read -r rel; do
 done < <(cd "$ROOT" && git ls-files '*/env/*.env')
 [ "$env_count" -gt 0 ] || fail "total scan: no tracked */env/*.env files found"
 
+# OpenLDAP bootstrap LDIF（含未来新增）：userPassword 只允许 {SSHA} 等哈希格式，拒绝明文。
+ldif_hash_re='^[[:space:]]*userPassword:[[:space:]]*\{(SSHA|SSHA256|SSHA512|SHA|SHA256|SHA512|MD5|SMD5|ARGON2|PBKDF2|PBKDF2-SHA256|PBKDF2-SHA512|CRYPT)\}[A-Za-z0-9+/=._-]+[[:space:]]*$'
+ldif_count=0
+while IFS= read -r rel; do
+  [ -n "$rel" ] || continue
+  [ -f "$ROOT/$rel" ] || fail "total scan: missing tracked LDIF $rel"
+  if [ -n "$(grep -iE '^[[:space:]]*userPassword:' "$ROOT/$rel" | grep -vE "$ldif_hash_re" || true)" ]; then
+    fail "total scan: $rel must not contain plaintext userPassword"
+  fi
+  printf '%s\n' "$rel" >> "$scan_list"
+  ldif_count=$((ldif_count + 1))
+done < <(cd "$ROOT" && git ls-files 'security/openldap/bootstrap/*.ldif')
+[ "$ldif_count" -gt 0 ] || fail "total scan: no tracked openldap bootstrap LDIF files found"
+
 for rel in \
   infra/rabbitmq/conf.d/10-ldap.conf.tmpl \
   observability/grafana/conf/config/grafana.ini \
   observability/mysqld-exporter/conf/my.cnf.tmpl \
   platform/xxl-job-admin/application.properties \
   security/keycloak/import/glseven-realm.json.tmpl \
-  security/openldap/bootstrap/10-base-structure.ldif \
   skills/glseven-env/SKILL.md \
   skills/glseven-env/references/endpoints.md \
   skills/glseven-env/references/connect-recipes.md \

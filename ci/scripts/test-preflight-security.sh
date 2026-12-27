@@ -147,17 +147,15 @@ complete_out="$(
 )" || fail "ensure_profile_file must not block weak-but-complete profile"
 assert_contains "$complete_out" "WARN: REDIS_PASSWORD" "ensure_profile_file must still warn on weak password"
 
-# tracked 明文扫描：注释行与非凭据赋值不告警；真实明文按文件告警且不打印值
-[ ! -e "$ROOT/security/openldap/bootstrap/admin-entry.ldif" ] ||
-  fail "admin-entry.ldif must be removed"
-! grep -q 'security/openldap/bootstrap/admin-entry.ldif' "$ROOT/common/preflight.sh" ||
-  fail "preflight tracked-file scan must not list removed admin-entry.ldif"
+# tracked 明文扫描：注释行与非凭据赋值不告警；真实明文按文件告警且不打印值。
+# OpenLDAP bootstrap LDIF 动态扫描：{SSHA} 哈希不误报，明文（含未来新增 LDIF）仍告警。
 scan_root="$tmp/scan-root"
 mkdir -p \
   "$scan_root/infra/env" \
   "$scan_root/infra/rabbitmq/conf.d" \
   "$scan_root/observability/grafana/conf/config" \
-  "$scan_root/security/keycloak/import"
+  "$scan_root/security/keycloak/import" \
+  "$scan_root/security/openldap/bootstrap"
 cat > "$scan_root/infra/env/mysql.env" <<'EOF'
 # WARNING: MYSQL_ROOT_PASSWORD=root
 MYSQL_ROOT_PASSWORD=root
@@ -176,6 +174,16 @@ cat > "$scan_root/security/keycloak/import/glseven-realm.json" <<'EOF'
   "bindCredential": ["admin"]
 }
 EOF
+cat > "$scan_root/security/openldap/bootstrap/admin-entry.ldif" <<'EOF'
+userPassword: admin
+# userPassword: admin
+EOF
+cat > "$scan_root/security/openldap/bootstrap/10-base-structure.ldif" <<'EOF'
+userPassword: {SSHA}PFBxcH6Ja8qp2fNzOZvAxB/gXx+kFzLf
+EOF
+cat > "$scan_root/security/openldap/bootstrap/20-extra.ldif" <<'EOF'
+userPassword: PlaintextFuture
+EOF
 
 scan_out="$(
   PROFILE_FILE="$strong_profile"
@@ -189,10 +197,15 @@ for rel in \
   infra/env/mysql.env \
   infra/rabbitmq/conf.d/10-ldap.conf \
   observability/grafana/conf/config/grafana.ini \
-  security/keycloak/import/glseven-realm.json; do
+  security/keycloak/import/glseven-realm.json \
+  security/openldap/bootstrap/admin-entry.ldif \
+  security/openldap/bootstrap/20-extra.ldif; do
   assert_contains "$scan_out" "$rel" "tracked plaintext scan must warn for $rel"
 done
+assert_not_contains "$scan_out" "10-base-structure.ldif" "hashed LDIF userPassword must not warn"
 assert_not_contains "$scan_out" "dummy-secret-value" "tracked scan must not print values"
+assert_not_contains "$scan_out" "userPassword: admin" "tracked scan must not print values"
+assert_not_contains "$scan_out" "PlaintextFuture" "tracked scan must not print values"
 if (
   PROFILE_FILE="$strong_profile"
   SCRIPT_DIR="$scan_root"
@@ -207,7 +220,12 @@ fi
 # 模拟 Task 3-6 收口后的状态：敏感文件已改名移除，保留文件只含注释/非凭据赋值
 rm -f \
   "$scan_root/infra/rabbitmq/conf.d/10-ldap.conf" \
-  "$scan_root/security/keycloak/import/glseven-realm.json"
+  "$scan_root/security/keycloak/import/glseven-realm.json" \
+  "$scan_root/security/openldap/bootstrap/20-extra.ldif"
+cat > "$scan_root/security/openldap/bootstrap/admin-entry.ldif" <<'EOF'
+# userPassword: admin
+userPassword: {SSHA}T6FuVSyIUfnk3oGuDQwpTmHztqlalVa4
+EOF
 cat > "$scan_root/infra/env/mysql.env" <<'EOF'
 # WARNING: 凭据已迁移到 profile。
 # MYSQL_ROOT_PASSWORD=root

@@ -180,9 +180,11 @@ ensure_openldap_tls_certs() {
 warn_insecure_profile() {
   local profile="${PROFILE_FILE:-}"
   local root="${SCRIPT_DIR:-}"
-  local warnings=0 pair key weak rel
+  local warnings=0 pair key weak rel ldap_file matched
   local q="[\"']?"
   local secret_pattern='^[[:space:]]*(export[[:space:]]+)?["]?[A-Za-z0-9_.-]*(password|secret|token|app_key|pass|bindcredential)["]?[[:space:]]*[=:][[:space:]]*[^[:space:]]'
+  # LDIF 中已哈希的 userPassword（{SSHA} 等）不算明文；未列出的前缀（如明文/未知格式）仍按 secret_pattern 告警。
+  local ldap_hash_pattern='^[[:space:]]*userPassword:[[:space:]]*\{(SSHA|SSHA256|SSHA512|SHA|SHA256|SHA512|MD5|SMD5|ARGON2|PBKDF2|PBKDF2-SHA256|PBKDF2-SHA512|CRYPT)\}[A-Za-z0-9+/=._-]+[[:space:]]*$'
   local -a tracked_files=(
     infra/env/mysql.env
     infra/env/mongo.env
@@ -235,6 +237,16 @@ warn_insecure_profile() {
     for rel in "${tracked_files[@]}"; do
       [ -f "$root/$rel" ] || continue
       if grep -qiE "$secret_pattern" "$root/$rel"; then
+        echo "WARN: tracked file $rel still contains plaintext credentials"
+        warnings=$((warnings + 1))
+      fi
+    done
+    # OpenLDAP bootstrap LDIF（含未来新增）：{SSHA} 等哈希值不误报，其余凭据赋值仍告警。
+    for ldap_file in "$root"/security/openldap/bootstrap/*.ldif; do
+      [ -f "$ldap_file" ] || continue
+      rel="${ldap_file#"$root"/}"
+      matched="$(grep -iE "$secret_pattern" "$ldap_file" | grep -vE "$ldap_hash_pattern" || true)"
+      if [ -n "$matched" ]; then
         echo "WARN: tracked file $rel still contains plaintext credentials"
         warnings=$((warnings + 1))
       fi

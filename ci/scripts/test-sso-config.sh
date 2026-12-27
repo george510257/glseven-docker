@@ -12,6 +12,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 REALM="$ROOT/security/keycloak/import/glseven-realm.json.tmpl"
 LDIF="$ROOT/security/openldap/bootstrap/10-base-structure.ldif"
+ADMIN_LDIF="$ROOT/security/openldap/bootstrap/admin-entry.ldif"
 OPENLDAP_ENV="$ROOT/security/env/openldap.env"
 GRAFANA_INI="$ROOT/observability/grafana/conf/config/grafana.ini"
 GITLAB_RB="$ROOT/platform/gitlab/gitlab.rb"
@@ -65,13 +66,21 @@ for dn in "ou=people,dc=glseven,dc=com" "ou=groups,dc=glseven,dc=com" \
   grep -q "^dn: $dn$" "$LDIF" || fail "LDIF missing dn: $dn"
 done
 grep -q '^member: uid=admin,ou=people,dc=glseven,dc=com$' "$LDIF" || fail "LDIF missing admin membership"
-# v2 bootstrap 已建 base 与 rootDN；custom LDIF 只保留非重复条目（用户/组）。
+# v2 bootstrap 已建 base 与 rootDN；10-base-structure 只保留非重复的用户/组条目。
 grep -q '^userPassword: {SSHA}PFBxcH6Ja8qp2fNzOZvAxB/gXx+kFzLf$' "$LDIF" ||
   fail "LDIF must preserve demo user SSHA password hash"
-[ ! -e "$ROOT/security/openldap/bootstrap/admin-entry.ldif" ] ||
-  fail "admin-entry.ldif must be removed (v2 rootDN needs no entry; plaintext password)"
+! grep -q 'admin123\|Demo@2026' "$LDIF" || fail "10-base-structure.ldif must not contain plaintext default passwords"
 ! grep -q '^dn: dc=glseven,dc=com$' "$LDIF" || fail "LDIF must not duplicate base entry"
 ! grep -q '^dn: cn=admin,dc=glseven,dc=com$' "$LDIF" || fail "LDIF must not duplicate rootDN entry"
+# phpLDAPadmin 默认 uid 登录：admin 条目仍保留（哈希口令），使其 bind rootDN cn=admin 并具备管理权限。
+[ -f "$ADMIN_LDIF" ] || fail "missing $ADMIN_LDIF"
+grep -q '^dn: cn=admin,dc=glseven,dc=com$' "$ADMIN_LDIF" || fail "admin-entry.ldif must define rootDN entry"
+grep -q '^uid: admin$' "$ADMIN_LDIF" || fail "admin-entry.ldif must include uid=admin for PLA uid login"
+grep -qE '^userPassword: \{SSHA\}[A-Za-z0-9+/=]+$' "$ADMIN_LDIF" ||
+  fail "admin-entry.ldif userPassword must be an SSHA hash"
+! grep -qE '^userPassword: [^{[:space:]]' "$ADMIN_LDIF" ||
+  fail "admin-entry.ldif must not contain plaintext userPassword"
+! grep -q 'admin123\|Demo@2026' "$ADMIN_LDIF" || fail "admin-entry.ldif must not contain plaintext default passwords"
 pass "LDAP structure"
 
 # ---- OpenLDAP v2 compose ----

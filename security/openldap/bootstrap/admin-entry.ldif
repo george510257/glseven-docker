@@ -1,0 +1,22 @@
+# osixia/openldap 只把 cn=admin 设为 olcRootDN（DB 级 bind 凭据），目录内并无该条目；
+# phpLDAPadmin 登录要求登录者必须是真实目录条目（登录时会读取它），因此本环境需导入此条目。
+# v2：本文件经 compose 挂载到 /container/services/openldap-bootstrap/assets/ldif/data/custom，
+#   fresh 卷首启由 bootstrap 在创建 base 与 rootDN 后按版本序 slapadd 自动导入，无需人工；
+#   已初始化的库手动导入：
+#     docker cp security/openldap/bootstrap/admin-entry.ldif openldap:/tmp/
+#     docker exec openldap ldapadd -x -H ldap://127.0.0.1:389 -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_ADMIN_PASSWORD" -f /tmp/admin-entry.ldif
+# 条目自带 uid=admin（posixAccount auxiliary class），使 PLA 默认的 uid 登录模式可用：
+# USER ID 填 admin。bind 校验实际走 olcRootPW（profile 的 LDAP_ADMIN_PASSWORD_HASH），登录后具备 rootDN 全权；
+# 条目属性仅为满足 PLA 的"登录者必须存在且可检索"检查。
+# userPassword 仅以 {SSHA} 哈希保存（本文件不得出现明文口令）。
+dn: cn=admin,dc=glseven,dc=com
+objectClass: organizationalRole
+objectClass: simpleSecurityObject
+objectClass: posixAccount
+cn: admin
+uid: admin
+uidNumber: 10000
+gidNumber: 10000
+homeDirectory: /home/admin
+description: LDAP root administrator entry (PLA login requires a real directory entry; bind credentials are olcRootDN)
+userPassword: {SSHA}T6FuVSyIUfnk3oGuDQwpTmHztqlalVa4
