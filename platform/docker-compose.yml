@@ -23,7 +23,7 @@ services:
 
   nacos:
     extends: *healthy
-    image: nacos/nacos-server:v3.2.4
+    image: nacos/nacos-server:v3.3.1
     container_name: nacos
     hostname: nacos
     env_file:
@@ -64,7 +64,7 @@ services:
 
   nexus3:
     extends: *healthy
-    image: sonatype/nexus3:3.96.0
+    image: sonatype/nexus3:3.99.2
     container_name: nexus3
     hostname: nexus3
     environment:
@@ -81,7 +81,7 @@ services:
   portainer:
     # 不加探针：镜像为极简底座、无 shell/curl/wget（Task 1 实测），无法执行任何探测命令。
     extends: *common
-    image: portainer/portainer-ce:2.45.0
+    image: portainer/portainer-ce:2.45.6
     container_name: portainer
     hostname: portainer
     volumes:
@@ -95,7 +95,7 @@ services:
     # 从 infra 归位：数据库管理台属于工具面，不占数据层域。
     # mysql 在 infra 域：跨 compose project 不写 depends_on，由 BASE→DEFERRED 批次 + restart: always 兜底。
     extends: *healthy
-    image: adminer:6.0.1
+    image: adminer:6.3.2
     container_name: adminer
     hostname: adminer
     networks:
@@ -133,7 +133,7 @@ services:
     # external_url 带端口：容器内 nginx 监听 8080，经 portal 暴露为 gitlab.glseven.local:8080。
     # 裁剪项：关闭自带 registry（制品统一走 Nexus）、Prometheus、KAS、Pages；Puma/Sidekiq 减配。
     extends: *base
-    image: gitlab/gitlab-ce:19.6.1-ce.0
+    image: gitlab/gitlab-ce:19.7.0-ce.0
     container_name: gitlab
     hostname: gitlab
     shm_size: 256m
@@ -162,7 +162,7 @@ services:
     # 只跑 docker executor 作业；注册与 config.toml 由 bootstrap 手工完成（见 runbook）。
     # 无健康探针：runner 没有有意义的就绪命令。
     extends: *base
-    image: gitlab/gitlab-runner:v19.6.0
+    image: gitlab/gitlab-runner:v19.7.0
     container_name: gitlab-runner
     hostname: gitlab-runner
     volumes:
