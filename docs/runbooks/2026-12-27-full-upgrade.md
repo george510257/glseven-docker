@@ -75,7 +75,7 @@ du -sh "$DOCKER_VOLUME"/* 2>/dev/null
 
 - 默认直接重建（owner 已确认存量数据/手工配置无需保留）：全新数据卷 + 全新初始化（MySQL `10-create-users.sh`/`nacos-mysql.sql`/`tables_xxl_job.sql`、Mongo root、RabbitMQ 默认用户、Nacos schema、XXL-JOB 种子、Keycloak realm 导入、OpenLDAP v2 bootstrap、Grafana admin、GitLab/Nexus/Portainer 全新初始化）。旧目录仍以 `*.pre-20261227` 保留留底。
 - 确认已暂停 CI 自动部署，或明确知道本次推送 `develop` 的提交包含 `platform/docker-compose.yml` 变更时 `deploy:sit` 会按规则自动跳过（见 Step 2）；升级期间不要让流水线在宿主重建。
-- 确认下一步所需的 `LDAP_ADMIN_PASSWORD`、`LDAP_ADMIN_PASSWORD_HASH` 生成命令可用（Step 3.5）。
+- 确认下一步所需的 `LDAP_ADMIN_PASSWORD`、`LDAP_ADMIN_PASSWORD_HASH` 生成命令可用（Step 3.3）。
 
 ## 2. 把新版本拉到宿主
 
@@ -148,7 +148,7 @@ chmod 600 /vol1/1000/glseven-docker/.env.sit
 | `RABBITMQ_DEFAULT_USER` | 非凭据；现有值/缺失时 `admin` |
 | `RABBITMQ_DEFAULT_PASS` | 升级前 `infra/env/rabbitmq.env` 的 `RABBITMQ_DEFAULT_PASS` |
 | `LDAP_ADMIN_PASSWORD` | 升级前 `security/env/openldap.env` 的 `LDAP_ADMIN_PASSWORD`（须与 `security/openldap/bootstrap/admin-entry.ldif` 的 SSHA 哈希对应；若现有值不是该哈希对应口令，phpLDAPadmin 登录会失败，先回报 owner） |
-| `LDAP_ADMIN_PASSWORD_HASH` | 用 3.4 的 `slappasswd` 命令从**同一个** `LDAP_ADMIN_PASSWORD` 重新生成 `{SSHA}...` |
+| `LDAP_ADMIN_PASSWORD_HASH` | 用 3.3 的 `slappasswd` 命令从**同一个** `LDAP_ADMIN_PASSWORD` 重新生成 `{SSHA}...` |
 | `NACOS_SERVICE_PASSWORD` | 升级前 `platform/env/nacos.env` 的 `MYSQL_SERVICE_PASSWORD`（或 `init.sql` 的 `nacos` 用户口令，二者应一致） |
 | `NACOS_AUTH_TOKEN` | 升级前 `platform/env/nacos.env` 的 `NACOS_AUTH_TOKEN`（base64 解码后 ≥32 字节） |
 | `NACOS_AUTH_IDENTITY_KEY` | 非凭据；`glseven-nacos-identity` |
@@ -250,12 +250,13 @@ docker run --rm --entrypoint slappasswd osixia/openldap:2.6.15 -h 2>&1 | head -5
 docker run --rm --entrypoint sh osixia/openldap:2.6.15 -c 'command -v slappasswd || ls -l /usr/sbin/slappasswd /usr/bin/slappasswd 2>/dev/null'
 ```
 
-用与 `LDAP_ADMIN_PASSWORD` 相同的值生成哈希（若上一步发现 `slappasswd` 在绝对路径下，把 `--entrypoint slappasswd` 换成该绝对路径；`-s` 选项生成 `{SSHA}...`）：
+用与 `LDAP_ADMIN_PASSWORD` 相同的值生成哈希（口令经容器环境传入、不出现在宿主进程 argv；若上一步发现 `slappasswd` 在绝对路径下，把 `-c 'slappasswd -s "$LDAP_PW"'` 中的 `slappasswd` 换成该绝对路径；`-s` 选项生成 `{SSHA}...`）：
 
 ```bash
 LDAP_PW="$(envget LDAP_ADMIN_PASSWORD)"
+export LDAP_PW
 [ -n "$LDAP_PW" ] || echo 'ERROR: LDAP_ADMIN_PASSWORD missing'
-LDAP_HASH="$(docker run --rm --entrypoint slappasswd osixia/openldap:2.6.15 -s "$LDAP_PW")"
+LDAP_HASH="$(docker run --rm -e LDAP_PW --entrypoint sh osixia/openldap:2.6.15 -c 'slappasswd -s "$LDAP_PW"')"
 case "$LDAP_HASH" in
   '{SSHA}'*) printf 'LDAP hash generated (length %s)\n' "${#LDAP_HASH}" ;;
   *) echo "ERROR: unexpected slappasswd output: $LDAP_HASH"; LDAP_HASH="" ;;
@@ -263,7 +264,7 @@ esac
 add_missing LDAP_ADMIN_PASSWORD_HASH "$LDAP_HASH"
 ```
 
-> 该哈希注入 OpenLDAP v2 的 `OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED` / `OPENLDAP_BOOTSTRAP_CONFIG_ROOT_PASSWORD_HASHED`（仅空卷首启生效）。哈希必须由与 `LDAP_ADMIN_PASSWORD` 相同的值生成。若宿主 `.env.sit` 中已存在 `LDAP_ADMIN_PASSWORD_HASH`（`add_missing` 会 `keep`），先确认它与当前 `LDAP_ADMIN_PASSWORD` 配对；若 LDAP 启动后 rootDN bind 失败，用 3.4 的 `slappasswd` 从同一口令重新生成并在备份 profile 后替换（旧哈希盐不同但对应同一口令也有效）。若宿主现有 `LDAP_ADMIN_PASSWORD` 与 `admin-entry.ldif` 内 SSHA 哈希不对应，phpLDAPadmin 登录会失败；见 6.2.10。
+> 该哈希注入 OpenLDAP v2 的 `OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED` / `OPENLDAP_BOOTSTRAP_CONFIG_ROOT_PASSWORD_HASHED`（仅空卷首启生效）。哈希必须由与 `LDAP_ADMIN_PASSWORD` 相同的值生成。若宿主 `.env.sit` 中已存在 `LDAP_ADMIN_PASSWORD_HASH`（`add_missing` 会 `keep`），先确认它与当前 `LDAP_ADMIN_PASSWORD` 配对；若 LDAP 启动后 rootDN bind 失败，用 3.3 的 `slappasswd` 从同一口令重新生成并在备份 profile 后替换（旧哈希盐不同但对应同一口令也有效）。若宿主现有 `LDAP_ADMIN_PASSWORD` 与 `admin-entry.ldif` 内 SSHA 哈希不对应，phpLDAPadmin 登录会失败；见 6.2.10。
 
 ### 3.4 生成并追加 `XXL_JOB_GROUP_ACCESS_TOKEN`，删除旧键
 
@@ -437,7 +438,7 @@ echo "startup exit: ${PIPESTATUS[0]}"
 
 1. **Preflight**：修复目录权限；`ensure_profile_file` 校验 30 个必填键并 `chmod 600 .env.sit`；`warn_insecure_profile` 输出弱口令/`PORT_BIND_IP` 告警（**预期出现**：`WARN: PORT_BIND_IP 绑定全部网卡...` 与若干 `WARN: <KEY> uses an insecure default value...`，键名对应现有默认口令，本次不轮换；只告警不阻断）。**不应出现**：`Error: <KEY> is missing or empty`、`WARN: tracked file ... still contains plaintext credentials`（升级后 tracked 文件已清干净，若出现说明代码不对，停止并回报）；若设置了 `SECURITY_STRICT=1` 会因弱口令退出，本次不要设置。随后 `vm.max_map_count`、孤儿网桥、ghcr/quay 镜像预拉（`ghcr.io/google/cadvisor:v0.62.0`、`ghcr.io/moontechlab/lunatv:v100.1.3` 缺失时经代理拉取）、发布端口占用检查、Docker 日志轮转、一致性检查（第 8 步只告警）。
 2. **目录与 TLS**：`DIR_SPECS` 创建目录并设置属主（nexus3=200、prometheus=65534、grafana=472、elk=991、kafka=1000、phpldapadmin=82、openldap=911、gitlab=998 等，模式 755）；`ensure_openldap_tls_certs` 用宿主 `openssl` 在 `$DOCKER_VOLUME/openldap/certs/` 生成自签 `tls.crt`/`tls.key`/`ca.crt`（属主 911:911；非 root 无法 chown 时会 WARN 并放宽 key 644，Linux 上应以 root 执行）。
-3. **渲染运行时配置**：`render_runtime_config` 从模板 + `.env.sit` 生成 `runtime/rabbitmq/10-ldap.conf`（999:999, 600）、`runtime/mysqld-exporter/my.cnf`（65534:65534, 600）、`runtime/keycloak/glseven-realm.json`（1000:1000, 600），runtime 根目录 700。若报 `profile key ... is missing or empty` 或 `unresolved ${...}` 立即停止（检查 Step 3 的键值与 `LDAP_ADMIN_PASSWORD`/`MYSQL_EXPORTER_PASSWORD` 是否含 sed 特殊字符）。
+3. **渲染运行时配置**：`render_runtime_config` 从模板 + `.env.sit` 生成 `runtime/rabbitmq/10-ldap.conf`（999:999, 600）、`runtime/mysqld-exporter/my.cnf`（65534:65534, 600）、`runtime/keycloak/glseven-realm.json`（1000:1000, 600），runtime 根目录 700。若报 `profile key ... is missing or empty` 或 `unresolved ${...}` 立即停止（检查 Step 3 的键值与 `LDAP_ADMIN_PASSWORD`/`MYSQL_EXPORTER_PASSWORD` 是否含目标 config 特殊字符；sed 元字符已由渲染函数转义）。
 4. **网络与批次**：创建 `glseven` 网络；启动 BASE（infra + observability）；等待 MySQL healthy（最长 120s，超时 `Error: MySQL did not become healthy...` 会中止）；启动 DEFERRED（security + platform + apps）；最后 PORTAL（nginx）。GitLab/Runner 属 platform 且仅 sit 启动。
 5. 结束输出 `所有服务已启动！`。新数据卷首次初始化可能较慢（GitLab 首次 reconfigure 5-15 分钟、Nacos/Keycloak 迁移 1-3 分钟、ELK bootstrap 1-2 分钟）；继续执行 Step 6。任一组件启动/健康检查失败：先按 Step 7 回滚（默认 7.1 整栈回滚；仅当满足 7.2 前提且故障局限单个组件时才用 7.2），再回报 owner，不要反复盲目重建。
 
@@ -767,22 +768,23 @@ openssl x509 -in "$DOCKER_VOLUME/openldap/certs/tls.crt" -noout -subject -issuer
 
 ```bash
 LDAP_PW="$(envget LDAP_ADMIN_PASSWORD)"
+export LDAP_PW
 
 # base 条目
-docker exec -e LDAP_PW="$LDAP_PW" openldap sh -c 'ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "dc=glseven,dc=com" -s base dn'
+docker exec -e LDAP_PW openldap sh -c 'ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "dc=glseven,dc=com" -s base dn'
 # 期望 dn: dc=glseven,dc=com
 
 # seed 人员/组/admin 条目（10-base-structure.ldif + admin-entry.ldif）
-docker exec -e LDAP_PW="$LDAP_PW" openldap sh -c 'ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "ou=people,dc=glseven,dc=com" "(objectClass=*)" dn uid mail'
+docker exec -e LDAP_PW openldap sh -c 'ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "ou=people,dc=glseven,dc=com" "(objectClass=*)" dn uid mail'
 # 期望 dn: uid=admin,ou=people,dc=glseven,dc=com；dn: uid=demo,ou=people,dc=glseven,dc=com
-docker exec -e LDAP_PW="$LDAP_PW" openldap sh -c 'ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "ou=groups,dc=glseven,dc=com" "(objectClass=*)" dn cn member'
+docker exec -e LDAP_PW openldap sh -c 'ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "ou=groups,dc=glseven,dc=com" "(objectClass=*)" dn cn member'
 # 期望 cn=glseven-admins、cn=glseven-users 及其 member
-docker exec -e LDAP_PW="$LDAP_PW" openldap sh -c 'ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "dc=glseven,dc=com" "(uid=admin)" dn uid'
+docker exec -e LDAP_PW openldap sh -c 'ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "dc=glseven,dc=com" "(uid=admin)" dn uid'
 # 期望返回 uid=admin,ou=people,... 与 cn=admin,dc=glseven,dc=com（后者带 uid=admin，供 PLA 登录）
 
 # 389 与 636（LDAPS）探活
-docker exec -e LDAP_PW="$LDAP_PW" openldap sh -c 'ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "dc=glseven,dc=com" -s base dn'
-docker exec -e LDAP_PW="$LDAP_PW" -e LDAPTLS_REQCERT=never openldap sh -c 'ldapsearch -x -H ldaps://127.0.0.1:636 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "dc=glseven,dc=com" -s base dn'
+docker exec -e LDAP_PW openldap sh -c 'ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "dc=glseven,dc=com" -s base dn'
+docker exec -e LDAP_PW -e LDAPTLS_REQCERT=never openldap sh -c 'ldapsearch -x -H ldaps://127.0.0.1:636 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "dc=glseven,dc=com" -s base dn'
 # 期望两者都返回根 DSE/根条目；636 成功说明 TLS 证书与 ldaps://:636 均就绪
 for p in 389 636; do timeout 3 bash -c "</dev/tcp/127.0.0.1/$p" 2>/dev/null && echo "OK stream $p" || echo "FAIL stream $p"; done
 ```
@@ -791,12 +793,13 @@ for p in 389 636; do timeout 3 bash -c "</dev/tcp/127.0.0.1/$p" 2>/dev/null && e
 - **非 fresh 卷 / 自动种子未导入时的手动 LDIF 导入路径**（README「统一账号（SSO）」）：
 
   ```bash
+  LDAP_PW="$(envget LDAP_ADMIN_PASSWORD)"; export LDAP_PW
   # base（重复执行报 alreadyExists 属预期）
   docker cp security/openldap/bootstrap/10-base-structure.ldif openldap:/tmp/
-  docker exec -e LDAP_PW="$LDAP_PW" openldap sh -c 'ldapadd -x -H ldap://127.0.0.1:389 -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -f /tmp/10-base-structure.ldif'
+  docker exec -e LDAP_PW openldap sh -c 'ldapadd -x -H ldap://127.0.0.1:389 -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -f /tmp/10-base-structure.ldif'
   # PLA 登录条目
   docker cp security/openldap/bootstrap/admin-entry.ldif openldap:/tmp/
-  docker exec -e LDAP_PW="$LDAP_PW" openldap sh -c 'ldapadd -x -H ldap://127.0.0.1:389 -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -f /tmp/admin-entry.ldif'
+  docker exec -e LDAP_PW openldap sh -c 'ldapadd -x -H ldap://127.0.0.1:389 -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -f /tmp/admin-entry.ldif'
   ```
 
   全新卷自动导入失败（例如挂载路径/日志报错）时也可用上面两条手动补；先确认 `openldap/data`、`openldap/config` 首启为空（旧目录已改名为 `*.pre-20261227`）。
@@ -1041,8 +1044,8 @@ sudo bash shutdown.sh --profile sit
 
 # 2) 恢复旧数据目录：新目录改名 *.failed-20261227，旧快照改回原名
 for d in mysql redis mongo rabbitmq kafka prometheus grafana elk nexus3 portainer gitlab gitlab-runner openldap phpldapadmin iptv nacos xxl-job-admin runtime; do
-  if [ -e "$DOCKER_VOLUME/$d" ] && [ -e "$DOCKER_VOLUME/$d.pre-20261227" ]; then
-    sudo mv "$DOCKER_VOLUME/$d" "$DOCKER_VOLUME/$d.failed-20261227"
+  if [ -e "$DOCKER_VOLUME/$d.pre-20261227" ]; then
+    [ -e "$DOCKER_VOLUME/$d" ] && sudo mv "$DOCKER_VOLUME/$d" "$DOCKER_VOLUME/$d.failed-20261227"
     sudo mv "$DOCKER_VOLUME/$d.pre-20261227" "$DOCKER_VOLUME/$d"
     echo "restored $d"
   fi

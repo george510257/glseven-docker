@@ -107,6 +107,7 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 - **compose 模板**：`common/base-service.yml` 提供 `service-base` / `service-common` / `service-healthy` 三层模板；各域服务用 `extends: *healthy`（无探针用 `*base`/`*common`）引用，公共字段不要重复。
 - **服务互访走服务名**（Docker DNS），不硬编码 IP；固定 IP 仅用于宿主侧排查与防火墙放行。
 - **配置档案**：`.env.local` / `.env.sit` 承载机器相关值与全部凭据（`PORT_BIND_IP`、`DOCKER_VOLUME`、`KAFKA_EXTERNAL_HOST`、`REDIS_PASSWORD`、`GRAFANA_ADMIN_PASSWORD`、`XXL_JOB_GROUP_ACCESS_TOKEN`、`KEYCLOAK_ADMIN_PASSWORD`、MySQL、MongoDB、RabbitMQ、Nacos、LDAP、Keycloak client secret 等；完整必填清单见 `common/preflight.sh` 的 `PROFILE_REQUIRED_KEYS`），由 `startup.sh --profile` 选择；缺任一必填键 preflight 会直接失败。两份 example 模板的凭据值均为占位 `CHANGE_ME`。`*.local.conf` 为本机专属 vhost，与 profile 均 gitignore。
+- **profile 口令字符约束**：部分口令会原样拼进 URL 或配置文件（模板渲染只做 sed 转义），取值需避开保留字符：`MONGO_ROOT_PASSWORD` 与 `MONGO_EXPRESS_PASSWORD`（分别用于 mongodb-exporter 的 `MONGODB_URI` 与 mongo-express healthcheck 的 basic-auth URL）避免 `/ ? # % @ :` 和空格；`MYSQL_EXPORTER_PASSWORD`（写入 `my.cnf`）避免 `#`、`;` 与换行；`LDAP_ADMIN_PASSWORD`（写入 RabbitMQ classic config 与 realm JSON）避免双引号、反斜杠与换行。
 - **监控接入**：`observability/prometheus/conf/prometheus.yml` 抓取 12 个 job（原 5 个 + node-exporter / cAdvisor / mysqld / redis / mongodb / blackbox-http / blackbox-tcp；filebeat 5066 只有 JSON 自监控，不接 Prometheus）；kafka、elk、moontv 不接入的原因见文件内注释。全局抓取 30s、blackbox 60s，Prometheus 保留 7 天 / 5GB。
 - **告警与仪表盘**：规则在 `observability/prometheus/conf/rules/glseven.yml`，仅在 Prometheus `/alerts` 与 Grafana 总览面板可见（暂不部署 Alertmanager）。Grafana 预置 6 个仪表盘：Glseven Targets / Overview / Host / Containers / Databases / Availability（文件 `glseven-overview`、`glseven-host`、`glseven-containers`、`glseven-databases`、`glseven-availability`、`glseven-targets`）。
 - **MySQL exporter**：`mysqld-exporter` 的配置模板 `observability/mysqld-exporter/conf/my.cnf.tmpl` 在启动时从 profile 的 `MYSQL_EXPORTER_PASSWORD` 渲染到 `$DOCKER_VOLUME/runtime/mysqld-exporter/my.cnf`（权限 600、属主 65534）；用户名 `exporter`，口令取 profile，当前 dev 默认值见 profile（示例占位 `CHANGE_ME`）。全新卷由 `infra/mysql/docker-entrypoint-initdb.d/10-create-users.sh` 读取 profile 注入的 `MYSQL_EXPORTER_PASSWORD` 自动创建；存量卷按 profile 值手动执行（把 `<MYSQL_EXPORTER_PASSWORD>` 替换为 profile 中的实际值）：
@@ -142,7 +143,7 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 - 按 `container.name` 过滤依赖 `add_docker_metadata` 从日志路径提取容器 ID，两者缺一不可；排除自身与 nginx（后者请求日志量大且已落盘轮转）。
 - 探针用 `filebeat test output` 而非 `test config`：后者只校验 YAML 语法，配置对但连不上 ES 会假报健康。
 
-### Kafka 双 listener（4.3.1）
+### Kafka 双 listener（apache/kafka 4.4.0）
 
 - 容器网络内：`PLAINTEXT://kafka:9092`（advertised 裸名），微服务客户端 bootstrap 地址写 `kafka:9092`。
 - 宿主/局域网：`EXTERNAL://:29092`，经 nginx stream 透传；advertised 地址由当前档案的 `KAFKA_EXTERNAL_HOST` 渲染（local 为 `127.0.0.1`，sit 为宿主局域网 IP）。
@@ -331,22 +332,20 @@ flush privileges;
 OpenLDAP 2.6.15（osixia/openldap v2）的 bootstrap LDIF 只在**数据/配置目录均为空的首次初始化**时自动导入（base 与 rootDN 由 compose 注入的 `LDAP_ADMIN_PASSWORD_HASH` 创建，`security/openldap/bootstrap/*.ldif` 同批导入）；已有数据的卷需手动执行一次。统一超级管理员为 `uid=admin,ou=people,dc=glseven,dc=com`（属 `glseven-admins`），普通用户为 `uid=demo,ou=people,dc=glseven,dc=com`（属 `glseven-users`）；当前 dev 默认口令沿用既有值（文档不记录明文，首次初始化由 LDIF 写入 SSHA 哈希；示例占位 `CHANGE_ME`），生产前必须修改。**各应用本地账号（Grafana admin、Keycloak bootstrap、RabbitMQ admin 等）保持原样，不随 SSO 改动。**
 
 ```bash
-# 先加载当前 profile（如 source .env.sit），以下 bind 口令均取 $LDAP_ADMIN_PASSWORD
+# 先加载当前 profile（如 source .env.sit）；bind 口令取 $LDAP_ADMIN_PASSWORD，经环境变量传入容器（不进宿主 argv）
+export LDAP_PW="$LDAP_ADMIN_PASSWORD"
 # 迁移前备份（在测试服务器 31.100 执行）
-docker exec openldap ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_ADMIN_PASSWORD" \
-  -b "dc=glseven,dc=com" > "backup-ldap-$(date +%F).ldif"
+docker exec -e LDAP_PW openldap sh -c 'ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "dc=glseven,dc=com"' \
+  > "backup-ldap-$(date +%F).ldif"
 
 # 导入（重复执行报 alreadyExists 属预期）
 docker cp security/openldap/bootstrap/10-base-structure.ldif openldap:/tmp/
-docker exec openldap ldapadd -x -H ldap://127.0.0.1:389 -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_ADMIN_PASSWORD" \
-  -f /tmp/10-base-structure.ldif
+docker exec -e LDAP_PW openldap sh -c 'ldapadd -x -H ldap://127.0.0.1:389 -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -f /tmp/10-base-structure.ldif'
 docker cp security/openldap/bootstrap/admin-entry.ldif openldap:/tmp/
-docker exec openldap ldapadd -x -H ldap://127.0.0.1:389 -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_ADMIN_PASSWORD" \
-  -f /tmp/admin-entry.ldif
+docker exec -e LDAP_PW openldap sh -c 'ldapadd -x -H ldap://127.0.0.1:389 -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -f /tmp/admin-entry.ldif'
 
 # 验证
-docker exec openldap ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_ADMIN_PASSWORD" \
-  -b "ou=people,dc=glseven,dc=com" uid cn mail
+docker exec -e LDAP_PW openldap sh -c 'ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_PW" -b "ou=people,dc=glseven,dc=com" uid cn mail'
 ```
 
 > 目录 rootDN `cn=admin` 是基础设施 bind 凭据，口令取 profile 的 `LDAP_ADMIN_PASSWORD`（phpLDAPadmin 与 RabbitMQ 渲染配置同源），与 SSO 的 `uid=admin` 条目是两个不同 DN；phpLDAPadmin 登录仍使用 rootDN 凭据。
@@ -369,7 +368,7 @@ docker exec openldap ldapsearch -x -H ldap://127.0.0.1:389 -LLL -D "cn=admin,dc=
    ```
 
 4. **Kafka**（可选）：稳定后执行 `docker exec kafka /opt/kafka/bin/kafka-features.sh --bootstrap-server localhost:9092 upgrade --release-version 4.3` 固化元数据版本；不固化保持兼容模式（可回滚），固化后不可降级。
-5. **下线与维持**：libretv 已下线（上游停更，MoonTV 保留）；OpenLDAP 已升级到 2.6.15（osixia/openldap v2 重写，全新数据卷初始化）；mongo-express 维持 1.0.2（上游无稳定新版），属技术债。
+5. **下线与维持**：libretv 已下线（上游停更，MoonTV 保留）；OpenLDAP 已升级到 2.6.15（osixia/openldap v2 重写，全新数据卷初始化）；**OpenLDAP v1 的 `openldap/data`、`openldap/config` 卷与 v2 不兼容，升级前必须重命名留底、禁止复用**（v2 只在数据/配置目录均为空的首启自动导入 bootstrap，步骤见 `docs/runbooks/2026-12-27-full-upgrade.md` 4.3）；mongo-express 维持 1.0.2（上游无稳定新版），属技术债。
 6. **XXL-JOB context-path**：本地保留 `/xxl-job-admin` 前缀（application.properties 自定义），执行器侧 `xxl.job.admin.addresses` 需保持带此前缀。
 
 ## 批次 3 升级清单（2026-11-22）

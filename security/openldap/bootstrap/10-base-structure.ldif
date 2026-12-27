@@ -3,7 +3,7 @@
 # cn=admin,dc=glseven,dc=com 由 olcRootDN/olcRootPW（profile 的 LDAP_ADMIN_PASSWORD_HASH）配置，
 # 供 phpLDAPadmin 登录的真实目录条目见 admin-entry.ldif。
 # 仅在数据/配置目录均为空（fresh 卷首启）时由 bootstrap slapadd 自动导入；存量库手动导入命令见 README「统一账号（SSO）」。
-# 本文件口令仅以 {SSHA} 哈希保存（开发默认口令见 README「统一账号（SSO）」），tracked 文件不含明文。
+# 本文件口令仅以 {SSHA} 哈希保存（实际口令以 gitignored profile 的 LDAP_ADMIN_PASSWORD 为准，文档不记录明文），tracked 文件不含明文。
 
 dn: ou=people,dc=glseven,dc=com
 objectClass: organizationalUnit

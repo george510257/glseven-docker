@@ -196,9 +196,6 @@ warn_insecure_profile() {
     platform/env/mongo-express.env
     platform/env/gitlab.env
     apps/env/moontv.env
-    observability/mysqld-exporter/conf/my.cnf
-    infra/rabbitmq/conf.d/10-ldap.conf
-    security/keycloak/import/glseven-realm.json
     observability/grafana/conf/config/grafana.ini
   )
   [ -n "$profile" ] && [ -f "$profile" ] || return 0

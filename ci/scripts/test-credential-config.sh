@@ -39,6 +39,7 @@ mkdir -p "$tmp/bin"
 cat > "$tmp/bin/mysql" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FAKE_MYSQL_LOG"
+printf '%s\n' "${MYSQL_PWD:-}" >> "$FAKE_MYSQL_ENV"
 cat >> "$FAKE_MYSQL_SQL"
 EOF
 chmod +x "$tmp/bin/mysql"
@@ -51,6 +52,7 @@ mysql_exporter='exporter$secret1'
 (
   export PATH="$tmp/bin:$PATH"
   export FAKE_MYSQL_LOG="$tmp/mysql.args" FAKE_MYSQL_SQL="$tmp/mysql.sql"
+  export FAKE_MYSQL_ENV="$tmp/mysql.env"
   export MYSQL_ROOT_PASSWORD="$mysql_root"
   export MYSQL_XXL_PASSWORD="$mysql_xxl"
   export MYSQL_NACOS_PASSWORD="$mysql_nacos"
@@ -60,9 +62,11 @@ mysql_exporter='exporter$secret1'
 ) || fail "10-create-users.sh failed with fake mysql"
 
 mysql_args="$(cat "$tmp/mysql.args")"
+mysql_env="$(cat "$tmp/mysql.env")"
 mysql_sql="$(cat "$tmp/mysql.sql")"
 assert_contains "$mysql_args" "-uroot" "10-create-users.sh must connect as root"
-assert_contains "$mysql_args" "-p$mysql_root" "10-create-users.sh must use MYSQL_ROOT_PASSWORD"
+assert_not_contains "$mysql_args" "-p" "10-create-users.sh must not pass root password in argv"
+assert_contains "$mysql_env" "$mysql_root" "10-create-users.sh must pass MYSQL_ROOT_PASSWORD via MYSQL_PWD"
 assert_contains "$mysql_sql" "create database \`xxl_job\` character set 'utf8mb4' collate 'utf8mb4_general_ci'" "xxl_job database"
 assert_contains "$mysql_sql" "create user \`xxl_job\`@\`%\` identified with caching_sha2_password by 'xxl''secret&1'" "xxl_job user"
 assert_contains "$mysql_sql" "grant all privileges on \`xxl_job\`.* to \`xxl_job\`@\`%\`;" "xxl_job grant"
@@ -439,7 +443,9 @@ for rel in \
   README.md \
   AGENTS.md \
   CLAUDE.md \
-  security/keycloak/README.md; do
+  security/keycloak/README.md \
+  docs/superpowers/plans/2026-12-27-upgrade-latest.md \
+  docs/superpowers/specs/2026-12-27-upgrade-latest-design.md; do
   [ -f "$ROOT/$rel" ] || fail "total scan: missing $rel"
   printf '%s\n' "$rel" >> "$scan_list"
 done

@@ -156,27 +156,24 @@ assert_contains "$complete_out" "WARN: REDIS_PASSWORD" "ensure_profile_file must
 scan_root="$tmp/scan-root"
 mkdir -p \
   "$scan_root/infra/env" \
-  "$scan_root/infra/rabbitmq/conf.d" \
+  "$scan_root/security/env" \
+  "$scan_root/platform/env" \
   "$scan_root/observability/grafana/conf/config" \
-  "$scan_root/security/keycloak/import" \
   "$scan_root/security/openldap/bootstrap"
 cat > "$scan_root/infra/env/mysql.env" <<'EOF'
 # WARNING: MYSQL_ROOT_PASSWORD=root
 MYSQL_ROOT_PASSWORD=root
 ; PASSWORD=admin
 EOF
-cat > "$scan_root/infra/rabbitmq/conf.d/10-ldap.conf" <<'EOF'
-auth_ldap.other_bind.password = admin
+cat > "$scan_root/security/env/openldap.env" <<'EOF'
+LDAP_ADMIN_PASSWORD=admin
 EOF
 cat > "$scan_root/observability/grafana/conf/config/grafana.ini" <<'EOF'
 # client_secret = dummy
 client_secret = dummy-secret-value
 EOF
-cat > "$scan_root/security/keycloak/import/glseven-realm.json" <<'EOF'
-{
-  "secret": "dummy-secret",
-  "bindCredential": ["admin"]
-}
+cat > "$scan_root/platform/env/mongo-express.env" <<'EOF'
+ME_CONFIG_BASICAUTH_PASSWORD=admin
 EOF
 cat > "$scan_root/security/openldap/bootstrap/admin-entry.ldif" <<'EOF'
 userPassword: admin
@@ -199,9 +196,9 @@ scan_out="$(
 )"
 for rel in \
   infra/env/mysql.env \
-  infra/rabbitmq/conf.d/10-ldap.conf \
+  security/env/openldap.env \
   observability/grafana/conf/config/grafana.ini \
-  security/keycloak/import/glseven-realm.json \
+  platform/env/mongo-express.env \
   security/openldap/bootstrap/admin-entry.ldif \
   security/openldap/bootstrap/20-extra.ldif; do
   assert_contains "$scan_out" "$rel" "tracked plaintext scan must warn for $rel"
@@ -223,8 +220,8 @@ fi
 
 # 模拟 Task 3-6 收口后的状态：敏感文件已改名移除，保留文件只含注释/非凭据赋值
 rm -f \
-  "$scan_root/infra/rabbitmq/conf.d/10-ldap.conf" \
-  "$scan_root/security/keycloak/import/glseven-realm.json" \
+  "$scan_root/security/env/openldap.env" \
+  "$scan_root/platform/env/mongo-express.env" \
   "$scan_root/security/openldap/bootstrap/20-extra.ldif"
 cat > "$scan_root/security/openldap/bootstrap/admin-entry.ldif" <<'EOF'
 # userPassword: admin
