@@ -9,11 +9,11 @@ expected_images() {
   cat <<'EOF'
 apps/docker-compose.yml|moontv|ghcr.io/moontechlab/lunatv:v100.1.3
 apps/docker-compose.yml|iptv|akiralereal/iptv:4.15.0
-infra/docker-compose.yml|mysql|mysql:9.7.2
-infra/docker-compose.yml|redis|redis:8.10.1
-infra/docker-compose.yml|mongo|mongo:8.0.29
-infra/docker-compose.yml|rabbitmq|rabbitmq:4.3.5-management
-infra/docker-compose.yml|kafka|apache/kafka:4.3.1
+infra/docker-compose.yml|mysql|mysql:26.10.0
+infra/docker-compose.yml|redis|redis:8.12.2
+infra/docker-compose.yml|mongo|mongo:9.0.9
+infra/docker-compose.yml|rabbitmq|rabbitmq:4.4.2-management
+infra/docker-compose.yml|kafka|apache/kafka:4.4.0
 observability/docker-compose.yml|prometheus|prom/prometheus:v3.17.0
 observability/docker-compose.yml|grafana|grafana/grafana:13.4.1
 observability/docker-compose.yml|node-exporter|prom/node-exporter:v1.13.1

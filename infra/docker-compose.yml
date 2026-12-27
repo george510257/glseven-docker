@@ -17,7 +17,7 @@ services:
 
   mysql:
     extends: *healthy
-    image: mysql:9.7.2
+    image: mysql:26.10.0
     container_name: mysql
     hostname: mysql
     env_file:
@@ -42,7 +42,7 @@ services:
 
   redis:
     extends: *healthy
-    image: redis:8.10.1
+    image: redis:8.12.2
     container_name: redis
     hostname: redis
     # 运行参数（appendonly/maxmemory/淘汰策略/dir）在 redis.conf；口令必须走档案插值。
@@ -61,7 +61,7 @@ services:
 
   mongo:
     extends: *healthy
-    image: mongo:8.0.29
+    image: mongo:9.0.9
     container_name: mongo
     hostname: mongo
     # --auth 是 MONGO_INITDB_ROOT_*（profile 经 compose environment 注入）真正生效的前提：
@@ -86,7 +86,7 @@ services:
 
   rabbitmq:
     extends: *healthy
-    image: rabbitmq:4.3.5-management
+    image: rabbitmq:4.4.2-management
     container_name: rabbitmq
     hostname: rabbitmq
     env_file:
@@ -107,7 +107,7 @@ services:
 
   kafka:
     extends: *healthy
-    image: apache/kafka:4.3.1
+    image: apache/kafka:4.4.0
     container_name: kafka
     hostname: kafka
     env_file:
