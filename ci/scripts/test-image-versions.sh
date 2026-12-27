@@ -22,8 +22,8 @@ observability/docker-compose.yml|mysqld-exporter|prom/mysqld-exporter:v0.21.0
 observability/docker-compose.yml|redis-exporter|oliver006/redis_exporter:v1.100.0
 observability/docker-compose.yml|mongodb-exporter|percona/mongodb_exporter:0.56.0
 observability/docker-compose.yml|blackbox-exporter|prom/blackbox-exporter:v0.30.0
-observability/docker-compose.yml|filebeat|docker.elastic.co/beats/filebeat:9.5.2
-observability/docker-compose.yml|elk|sebp/elk:9.5.2
+observability/docker-compose.yml|filebeat|docker.elastic.co/beats/filebeat:9.6.0
+observability/docker-compose.yml|elk|sebp/elk:9.5.9
 platform/docker-compose.yml|nacos|nacos/nacos-server:v3.2.4
 platform/docker-compose.yml|xxl-job-admin|xuxueli/xxl-job-admin:3.4.2
 platform/docker-compose.yml|nexus3|sonatype/nexus3:3.96.0

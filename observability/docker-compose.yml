@@ -183,7 +183,7 @@ services:
     # （2026-09-21 审查发现：此前全栈无任何采集配置，Kibana 恒空）。
     # 与 elk 同属 observability 域（172.18.2.x），故可写 depends_on（跨 compose project 不行）。
     extends: *healthy
-    image: docker.elastic.co/beats/filebeat:9.5.2
+    image: docker.elastic.co/beats/filebeat:9.6.0
     container_name: filebeat
     hostname: filebeat
     user: root          # 读 /var/lib/docker/containers 与 docker.sock 需要 root
@@ -214,7 +214,7 @@ services:
 
   elk:
     extends: *healthy
-    image: sebp/elk:9.5.2
+    image: sebp/elk:9.5.9
     container_name: elk
     hostname: elk
     environment:
