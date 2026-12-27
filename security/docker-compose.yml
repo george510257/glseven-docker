@@ -36,6 +36,8 @@ services:
       # :ro 挂载的附带好处是 entrypoint 的模板 sed -i 改写落在容器内副本，不触碰仓库源文件。
       - ./openldap/bootstrap:/seed-ldif:ro
     environment:
+      # 管理员口令来自 gitignored profile；:? 在缺失/为空时让启动直接失败。
+      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?LDAP_ADMIN_PASSWORD is required (set it in the active profile)}
       LDAP_SEED_INTERNAL_LDIF_PATH: /seed-ldif
       # 必须为 false：默认 true 会在首启初始化完成后 rm -rf 容器内 assets/config，
       # 而 /seed-ldif → assets/config/bootstrap/ldif/custom 的复制发生在**每次**启动——
@@ -56,6 +58,10 @@ services:
     hostname: php-ldap-admin
     env_file:
       - env/phpldapadmin.env
+    environment:
+      # 凭据来自 gitignored profile；:? 在缺失/为空时让启动直接失败。
+      LDAP_PASSWORD: ${LDAP_ADMIN_PASSWORD:?LDAP_ADMIN_PASSWORD is required (set it in the active profile)}
+      APP_KEY: ${PHPLDAPADMIN_APP_KEY:?PHPLDAPADMIN_APP_KEY is required (set it in the active profile)}
     volumes:
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/phpldapadmin/sessions:/app/storage/framework/sessions
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/phpldapadmin/logs:/app/storage/logs
@@ -80,11 +86,13 @@ services:
     env_file:
       - env/keycloak.env
     environment:
+      # 数据库口令来自 gitignored profile；:? 在缺失/为空时让启动直接失败。
+      KC_DB_PASSWORD: ${MYSQL_KEYCLOAK_PASSWORD:?MYSQL_KEYCLOAK_PASSWORD is required (set it in the active profile)}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-glseven_keycloak_2026}
       # 内存受限宿主收紧 Keycloak JVM（默认无上限，首启迁移后会吃到 1g+）。
       JAVA_OPTS_APPEND: "-Xms256m -Xmx512m"
     volumes:
-      - ./keycloak/import:/opt/keycloak/data/import:ro
+      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/runtime/keycloak/glseven-realm.json:/opt/keycloak/data/import/glseven-realm.json:ro
     networks:
       glseven:
         ipv4_address: 172.18.3.3

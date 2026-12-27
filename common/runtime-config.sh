@@ -14,6 +14,7 @@ RUNTIME_PASSTHROUGH_VARS="username"
 RUNTIME_RENDER_ITEMS=(
   "infra/rabbitmq/conf.d/10-ldap.conf.tmpl|${DOCKER_VOLUME:-}/runtime/rabbitmq/10-ldap.conf|999:999"
   "observability/mysqld-exporter/conf/my.cnf.tmpl|${DOCKER_VOLUME:-}/runtime/mysqld-exporter/my.cnf|65534:65534"
+  "security/keycloak/import/glseven-realm.json.tmpl|${DOCKER_VOLUME:-}/runtime/keycloak/glseven-realm.json|1000:1000"
 )
 
 # 从 $PROFILE_FILE 读取 KEY= 的值（去首尾引号）；缺失/空返回非零。

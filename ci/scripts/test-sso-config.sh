@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SSO 配置一致性测试：realm JSON ↔ 各应用配置。
+# SSO 配置一致性测试：realm 模板 ↔ 各应用配置。
 # 仅依赖 bash/grep/awk，兼容 macOS Bash 3.2（CI 与本地等价）。
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 pass() { printf 'ok: %s\n' "$*"; }
 
-REALM="$ROOT/security/keycloak/import/glseven-realm.json"
+REALM="$ROOT/security/keycloak/import/glseven-realm.json.tmpl"
 LDIF="$ROOT/security/openldap/bootstrap/10-base-structure.ldif"
 GRAFANA_INI="$ROOT/observability/grafana/conf/config/grafana.ini"
 GITLAB_RB="$ROOT/platform/gitlab/gitlab.rb"
@@ -21,7 +21,7 @@ RABBIT_LDAP="$ROOT/infra/rabbitmq/conf.d/10-ldap.conf.tmpl"
 RABBIT_ADVANCED="$ROOT/infra/rabbitmq/advanced.config"
 README="$ROOT/README.md"
 
-# 从 realm JSON 提取指定 client 的 secret。
+# 从 realm 模板提取指定 client 的 secret（占位符）。
 # 依赖排版约定：clients 数组内每个对象的 "clientId" 与 "secret" 各占一行，且 clientId 在前。
 realm_secret() {
   awk -v want="$1" '
@@ -43,11 +43,13 @@ realm_secret() {
 
 assert_client() {
   client="$1"
+  placeholder="$2"
   grep -q "\"clientId\"[[:space:]]*:[[:space:]]*\"$client\"" "$REALM" ||
     fail "realm missing client $client"
   secret="$(realm_secret "$client")"
   [ -n "$secret" ] || fail "realm client $client has no secret"
-  [ "${#secret}" -ge 16 ] || fail "realm client $client secret too short"
+  [ "$secret" = "\${$placeholder}" ] ||
+    fail "realm client $client secret must be \${$placeholder}, got $secret"
   pass "realm client $client"
 }
 
@@ -71,12 +73,15 @@ grep -q '"name": "email"' "$REALM" || fail "realm missing email client scope"
 ! grep -q '"microprofile-jwt"' "$REALM" || fail "realm references undefined microprofile-jwt scope"
 [ "$(grep -c '"defaultClientScopes": \["profile", "email", "groups"\]' "$REALM")" -eq 3 ] ||
   fail "each client must default to profile/email/groups scopes"
-for client in grafana gitlab portainer; do
-  assert_client "$client"
+for pair in \
+  grafana:KEYCLOAK_CLIENT_SECRET_GRAFANA \
+  gitlab:KEYCLOAK_CLIENT_SECRET_GITLAB \
+  portainer:KEYCLOAK_CLIENT_SECRET_PORTAINER; do
+  assert_client "${pair%%:*}" "${pair#*:}"
 done
 grep -q -- '--import-realm' "$KEYCLOAK_COMPOSE" || fail "keycloak must import realm"
 grep -q 'keycloak.glseven.local' "$KEYCLOAK_COMPOSE" || fail "keycloak network alias missing"
-grep -q '/opt/keycloak/data/import' "$KEYCLOAK_COMPOSE" || fail "realm import mount missing"
+grep -q 'runtime/keycloak/glseven-realm.json:/opt/keycloak/data/import/glseven-realm.json:ro' "$KEYCLOAK_COMPOSE" || fail "realm import mount missing"
 grep -q 'partial import' "$ROOT/security/keycloak/README.md" || fail "keycloak README missing partial import note"
 pass "keycloak realm"
 

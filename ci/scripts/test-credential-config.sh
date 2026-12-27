@@ -201,7 +201,49 @@ assert_contains "$xxl_props" 'spring.datasource.password=${XXL_DB_PASSWORD}' \
 assert_not_contains "$xxl_props" 'spring.datasource.password=xxl_job' \
   "xxl-job properties must not contain default DB password"
 
-# ---- 渲染冒烟：profile → runtime/rabbitmq/10-ldap.conf ----
+# ---- security 域：openldap v1 过渡 / phpLDAPadmin / keycloak 凭据收口 ----
+security_compose="$(cat "$ROOT/security/docker-compose.yml")"
+no_plaintext_env_key security/env/openldap.env LDAP_ADMIN_PASSWORD
+no_plaintext_env_key security/env/phpldapadmin.env LDAP_PASSWORD
+no_plaintext_env_key security/env/phpldapadmin.env APP_KEY
+no_plaintext_env_key security/env/keycloak.env KC_DB_PASSWORD
+assert_contains "$security_compose" 'LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?' \
+  "openldap must inject LDAP_ADMIN_PASSWORD from profile"
+assert_contains "$security_compose" 'LDAP_PASSWORD: ${LDAP_ADMIN_PASSWORD:?' \
+  "php-ldap-admin must inject LDAP_PASSWORD from profile"
+assert_contains "$security_compose" 'APP_KEY: ${PHPLDAPADMIN_APP_KEY:?' \
+  "php-ldap-admin must inject APP_KEY from profile"
+assert_contains "$security_compose" 'KC_DB_PASSWORD: ${MYSQL_KEYCLOAK_PASSWORD:?' \
+  "keycloak must inject KC_DB_PASSWORD from profile"
+assert_contains "$security_compose" 'runtime/keycloak/glseven-realm.json:/opt/keycloak/data/import/glseven-realm.json:ro' \
+  "keycloak must mount rendered runtime realm"
+assert_not_contains "$security_compose" './keycloak/import:/opt/keycloak/data/import' \
+  "keycloak must not mount tracked import directory"
+
+[ ! -e "$ROOT/security/keycloak/import/glseven-realm.json" ] ||
+  fail "glseven-realm.json must be replaced by glseven-realm.json.tmpl"
+realm_tmpl="$ROOT/security/keycloak/import/glseven-realm.json.tmpl"
+[ -f "$realm_tmpl" ] || fail "missing glseven-realm.json.tmpl"
+realm_content="$(cat "$realm_tmpl")"
+assert_contains "$realm_content" '"secret": "${KEYCLOAK_CLIENT_SECRET_GRAFANA}"' \
+  "realm template must use KEYCLOAK_CLIENT_SECRET_GRAFANA placeholder"
+assert_contains "$realm_content" '"secret": "${KEYCLOAK_CLIENT_SECRET_GITLAB}"' \
+  "realm template must use KEYCLOAK_CLIENT_SECRET_GITLAB placeholder"
+assert_contains "$realm_content" '"secret": "${KEYCLOAK_CLIENT_SECRET_PORTAINER}"' \
+  "realm template must use KEYCLOAK_CLIENT_SECRET_PORTAINER placeholder"
+assert_contains "$realm_content" '"bindCredential": ["${LDAP_ADMIN_PASSWORD}"]' \
+  "realm template must use LDAP_ADMIN_PASSWORD placeholder for bindCredential"
+for leaked in \
+  d348f0c97b724c003df3d8cf565c846c \
+  6c1af1f290c7b3747c0589a64759fe27 \
+  6ea86a3e30bf75fdabab1f8a6e3447d0; do
+  assert_not_contains "$realm_content" "$leaked" \
+    "realm template must not contain plaintext client secret"
+done
+assert_not_contains "$realm_content" '"bindCredential": ["admin"]' \
+  "realm template must not contain default bind password"
+
+# ---- 渲染冒烟：profile → runtime/{rabbitmq,mysqld-exporter,keycloak} ----
 # shellcheck source=../../common/preflight.sh
 source "$ROOT/common/preflight.sh"
 SCRIPT_DIR="$ROOT"
@@ -212,23 +254,33 @@ source "$ROOT/common/runtime-config.sh"
 
 expected_item="infra/rabbitmq/conf.d/10-ldap.conf.tmpl|${DOCKER_VOLUME}/runtime/rabbitmq/10-ldap.conf|999:999"
 expected_mycnf_item="observability/mysqld-exporter/conf/my.cnf.tmpl|${DOCKER_VOLUME}/runtime/mysqld-exporter/my.cnf|65534:65534"
+expected_realm_item="security/keycloak/import/glseven-realm.json.tmpl|${DOCKER_VOLUME}/runtime/keycloak/glseven-realm.json|1000:1000"
 item_found=0
 mycnf_item_found=0
+realm_item_found=0
 for item in ${RUNTIME_RENDER_ITEMS[@]+"${RUNTIME_RENDER_ITEMS[@]}"}; do
   [ "$item" = "$expected_item" ] && item_found=1
   [ "$item" = "$expected_mycnf_item" ] && mycnf_item_found=1
+  [ "$item" = "$expected_realm_item" ] && realm_item_found=1
 done
 [ "$item_found" -eq 1 ] || fail "RUNTIME_RENDER_ITEMS missing $expected_item"
 [ "$mycnf_item_found" -eq 1 ] || fail "RUNTIME_RENDER_ITEMS missing $expected_mycnf_item"
+[ "$realm_item_found" -eq 1 ] || fail "RUNTIME_RENDER_ITEMS missing $expected_realm_item"
 
 profile="$tmp/.env.test"
 ldap_password='Ld4p&s3cr3t/x@z:w#1%2$9'
 exporter_password='exporter&s3cr3t/x@z:w#1%2$9'
+grafana_secret='graf&s3cr3t/x@z:w#1%2$9'
+gitlab_secret='gitlab&s3cr3t/x@z:w#1%2$9'
+portainer_secret='portainer&s3cr3t/x@z:w#1%2$9'
 {
   for key in "${PROFILE_REQUIRED_KEYS[@]}"; do
     case "$key" in
       LDAP_ADMIN_PASSWORD) printf 'LDAP_ADMIN_PASSWORD=%s\n' "$ldap_password" ;;
       MYSQL_EXPORTER_PASSWORD) printf 'MYSQL_EXPORTER_PASSWORD=%s\n' "$exporter_password" ;;
+      KEYCLOAK_CLIENT_SECRET_GRAFANA) printf 'KEYCLOAK_CLIENT_SECRET_GRAFANA=%s\n' "$grafana_secret" ;;
+      KEYCLOAK_CLIENT_SECRET_GITLAB) printf 'KEYCLOAK_CLIENT_SECRET_GITLAB=%s\n' "$gitlab_secret" ;;
+      KEYCLOAK_CLIENT_SECRET_PORTAINER) printf 'KEYCLOAK_CLIENT_SECRET_PORTAINER=%s\n' "$portainer_secret" ;;
       *) printf '%s=test-%s\n' "$key" "$key" ;;
     esac
   done
@@ -263,6 +315,23 @@ case "$mysqld_rendered" in
   *'${'*) fail "rendered mysqld-exporter config contains unresolved placeholders" ;;
 esac
 
+realm_file="$DOCKER_VOLUME/runtime/keycloak/glseven-realm.json"
+[ -f "$realm_file" ] || fail "missing rendered keycloak realm $realm_file"
+realm_rendered="$(cat "$realm_file")"
+assert_contains "$realm_rendered" "\"secret\": \"$grafana_secret\"" \
+  "rendered realm must contain KEYCLOAK_CLIENT_SECRET_GRAFANA"
+assert_contains "$realm_rendered" "\"secret\": \"$gitlab_secret\"" \
+  "rendered realm must contain KEYCLOAK_CLIENT_SECRET_GITLAB"
+assert_contains "$realm_rendered" "\"secret\": \"$portainer_secret\"" \
+  "rendered realm must contain KEYCLOAK_CLIENT_SECRET_PORTAINER"
+assert_contains "$realm_rendered" "\"bindCredential\": [\"$ldap_password\"]" \
+  "rendered realm must contain LDAP_ADMIN_PASSWORD"
+assert_contains "$realm_rendered" '"realm": "glseven"' \
+  "rendered realm must keep JSON structure"
+case "$realm_rendered" in
+  *'${'*) fail "rendered keycloak realm contains unresolved placeholders" ;;
+esac
+
 file_mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 probe="$tmp/.mode-probe"
 : > "$probe"
@@ -272,6 +341,8 @@ if [ "$(file_mode "$probe")" = "600" ]; then
     fail "rendered LDAP config mode must be 600, got $(file_mode "$rendered_file")"
   [ "$(file_mode "$mysqld_cnf")" = "600" ] ||
     fail "rendered mysqld-exporter config mode must be 600, got $(file_mode "$mysqld_cnf")"
+  [ "$(file_mode "$realm_file")" = "600" ] ||
+    fail "rendered keycloak realm mode must be 600, got $(file_mode "$realm_file")"
 else
   printf 'NOTE: chmod is a no-op on this filesystem; skipping mode assertion\n'
 fi
