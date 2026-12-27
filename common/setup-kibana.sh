@@ -17,7 +17,8 @@ done
 curl -fsS "$KIBANA_URL/api/status" >/dev/null 2>&1 || fail "Kibana 未就绪: $KIBANA_URL"
 
 views="$(curl -fsS -H 'kbn-xsrf: true' "$KIBANA_URL/api/data_views")"
-existing_id="$(printf '%s' "$views" | grep -o '"id":"[^"]*"[^}]*"title":"filebeat-\*"' | head -1 | sed 's/^"id":"\([^"]*\)".*/\1/')"
+# grep 无匹配时返回 1；set -o pipefail 下需 || true，否则全新 Kibana（无 data view）会静默退出
+existing_id="$(printf '%s' "$views" | grep -o '"id":"[^"]*"[^}]*"title":"filebeat-\*"' | head -1 | sed 's/^"id":"\([^"]*\)".*/\1/' || true)"
 if [ -n "$existing_id" ]; then
   if printf '%s' "$views" | grep -Fq '"timeFieldName":"@timestamp"'; then
     printf 'data view exists: %s\n' "$DATA_VIEW_TITLE"
