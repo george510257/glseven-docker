@@ -1003,27 +1003,39 @@ curl_host iptv.glseven.local 1905 /                             # 200
 
 ### 6.3 未核实清单逐项结论（执行时填写）
 
-| 未核实项（spec 5.5 / 任务补充） | 验证位置 | 结论（执行时填） |
+| 未核实项（spec 5.5 / 任务补充） | 验证位置 | 结论（执行时填，2026-12-28 宿主 192.168.31.100 实测） |
 |---|---|---|
-| MySQL 26.10 的 LTS/Innovation 标签归属、JDBC 驱动兼容性（xxl-job/nacos/keycloak） | 6.2.1、6.2.12、6.2.15、6.2.16 | |
-| MongoDB 9.0 与 mongodb_exporter 0.56.0 / mongo-express 1.0.2 | 6.2.3、6.2.7 | |
-| RabbitMQ 4.4.2 内置 Erlang 版本、feature flags | 6.2.4 | |
-| Kafka 4.4.0 旧 healthcheck 脚本（`kafka-broker-api-versions.sh`）可用性 / `kafka-cluster.sh api-versions` 回退 | 6.2.5 | |
-| node-exporter 1.13.1 全部 `--path.*` flag | 6.2.7 | |
-| cadvisor 0.50–0.61 中间 breaking（含 gcr.io→ghcr.io 镜像源） | 6.2.7 | |
-| filebeat 9.6.0 与 ES 9.5.9 兼容矩阵（失败回退 9.5.9） | 6.2.8 | |
-| sebp/elk 9.5.9 changelog / 启动与 Kibana | 6.2.8 | |
-| Nacos 3.3.1 schema DDL 差异与 `MYSQL_SERVICE_*` 兼容 | 6.2.12 | |
-| xxl-job 3.5.0 其余 `application.properties` 属性/mapper 路径与外部执行器 | 6.2.13 | |
-| xxl-job 3.5 schema、种子默认管理员口令、执行器 access_token 更新 | 6.2.13 | |
-| Nexus 3.96→3.99 直跳路径（本次全新卷）与 SHA-256 加密状态 | 6.2.14 | |
-| GitLab 19.7 release notes 细项 | 6.2.17 | |
-| Adminer 6.1/6.2 breaking（6.3.2 登录/查询） | 6.2.16 | |
-| iptv 4.15→4.84 中间变更（5.30.0） | 6.2.18 | |
-| OpenLDAP v2 healthcheck `ldapsearch` PATH、旧 env 兼容性、seed LDIF 实际导入与消费方联调 | 6.2.10、6.2.4、6.2.11 | |
-| Keycloak 26.8.0 其余 breaking 对照 realm 配置；Portainer OIDC 手工配置 | 6.2.11、6.2.9、6.2.17 | |
-| filebeat 9.6.0 / 回退、OpenLDAP TLS、MySQL 驱动、Nacos schema、Kafka healthcheck 等异常与回退记录 | 6.2.1–6.2.17 | |
-| 所有回滚流程演练（记录是否演练/仅按步骤核对） | Step 7 | |
+| MySQL 26.10 的 LTS/Innovation 标签归属、JDBC 驱动兼容性（xxl-job/nacos/keycloak） | 6.2.1、6.2.12、6.2.15、6.2.16 | 通过：mysql:26.10.0 healthy；xxl-job 3.5.0 / Nacos 3.3.1 / Keycloak 26.8.4 均正常连库、建表与启动，无驱动/Public Key Retrieval 错误；Adminer 6.3.2 healthy 200（浏览器登录查询待 owner 人工确认）。 |
+| MongoDB 9.0 与 mongodb_exporter 0.56.0 / mongo-express 1.0.2 | 6.2.3、6.2.7 | 通过：mongo 9.0.9 healthy，FCV 9.0，`mongodb_up{cluster_role="mongod"} 1`；mongo-express healthy，未认证 401（浏览器用 profile 凭据登录待 owner 确认）。 |
+| RabbitMQ 4.4.2 内置 Erlang 版本、feature flags | 6.2.4 | 通过：OTP 29，37 个 feature flags 已启用；LDAP 登录 admin 成功（`is_internal_user:false`），管理 UI 200，5673/1883/15675 正常。 |
+| Kafka 4.4.0 旧 healthcheck 脚本（`kafka-broker-api-versions.sh`）可用性 / `kafka-cluster.sh api-versions` 回退 | 6.2.5 | 通过：`/opt/kafka/bin/kafka-broker-api-versions.sh` 存在，healthcheck 正常，无需回退；`kafka-cluster.sh api-versions` 亦可用；metadata.version 4.4-IV2，29092 可达。 |
+| node-exporter 1.13.1 全部 `--path.*` flag | 6.2.7 | 通过：node-exporter 1.13.1 正常启动，`node_exporter_build_info`/`node_cpu_seconds_total` 正常；仅有无害的 udev 目录 WARN。 |
+| cadvisor 0.50–0.61 中间 breaking（含 gcr.io→ghcr.io 镜像源） | 6.2.7 | 通过（含修复）：ghcr.io/google/cadvisor:v0.62.0 启动正常，但默认 disk 指标组扫描宿主 overlay2 需 1–2 分钟，导致 `/metrics` 超时、Prometheus cadvisor target down；已加 `--disable_metrics=disk`（commit 7bf13b5），修复后 `/metrics` ~1s、target up，cpu/memory/oom 指标保留（container_fs_* 已禁用，仪表盘/规则未使用）。 |
+| filebeat 9.6.0 与 ES 9.5.9 兼容矩阵（失败回退 9.5.9） | 6.2.8 | 通过：filebeat 9.6.0 `filebeat test output` → talk to server OK / version 9.5.9，容器 healthy，无兼容错误；不回退 9.5.9。 |
+| sebp/elk 9.5.9 changelog / 启动与 Kibana | 6.2.8 | 通过：ES 9.5.9 healthy（无 bootstrap 致命错误），Kibana `/api/status` 200；`setup-kibana.sh` 首次执行暴露脚本 bug（无 data view 时 pipefail 静默退出），已修（commit 237c9ea）并验证 data view `filebeat-*` 存在；`filebeat-*` 索引 69536 条；`elk/data` 属主 991、权限 705（期望 755，无害偏差）。 |
+| Nacos 3.3.1 schema DDL 差异与 `MYSQL_SERVICE_*` 兼容 | 6.2.12 | 通过（含修复）：仓库 schema 缺 3.3.1 新增的 `ai_resource_search_document`、`ai_resource_search_chunk`、`ai_resource_task` 三表，导致日志报 `Table 'nacos_devtest.ai_resource_task' doesn't exist` 与 AI 索引回填失败；已手工应用官方 3.3.1 DDL（现 16 表）并把 DDL 追加到 `infra/mysql/docker-entrypoint-initdb.d/nacos-mysql.sql`（commit a1d93e5），应用后日志无新错误；首启内置 AI 资源导入（2246 条 config）期间出现 19 条 socketTimeout=3000ms 写入超时（瞬时，导入完成）；readiness 200、控制台 200、`MYSQL_SERVICE_*` 兼容。 |
+| xxl-job 3.5.0 其余 `application.properties` 属性/mapper 路径与外部执行器 | 6.2.13 | 通过：`/application.properties` 无 `xxl.job.accessToken`，`mybatis.mapper-locations=classpath:/mapper/**/*Mapper.xml`；日志有 Started、无 Invalid bound statement/mapper/JDBC 错误；外部执行器：无（owner 已确认）。 |
+| xxl-job 3.5 schema、种子默认管理员口令、执行器 access_token 更新 | 6.2.13 | 通过：8 表；`xxl_job_group` 含 name/access_token 与 `i_app_name` 唯一键，`xxl_job_info` 含 name，`xxl_job_log` 含 `i_alarm_status` 索引；种子 admin(role=1)；2 个执行器 `access_token` 已从 `default_token` 更新为 profile `XXL_JOB_GROUP_ACCESS_TOKEN`（updated=1×2，still_default=0）。默认口令 `admin/123456` 登录后修改待 owner 人工完成。 |
+| Nexus 3.96→3.99 直跳路径（本次全新卷）与 SHA-256 加密状态 | 6.2.14 | 通过（全新卷）：nexus3 3.99.2 healthy、`/service/rest/v1/status` 200，全新卷由 3.99 直接初始化，无存量迁移；3.96→3.99 直跳未演练，记为「未适用（全新卷）」。初始管理员口令修改、LDAP 与代理仓库恢复待 owner 人工完成。 |
+| GitLab 19.7 release notes 细项 | 6.2.17 | 通过（全新卷）：gitlab 19.7.0-ce.0 healthy、`/-/readiness` 200、VERSION 19.7.0、`gitlab-ctl status` 9 个服务全部 run；19.6.1→19.7.0 存量迁移记为「未适用（全新卷）」。全新卷 bootstrap（root 口令、runner 注册、组/项目/CI 变量）待按 `sit-cicd-bootstrap.md` 完成。 |
+| Adminer 6.1/6.2 breaking（6.3.2 登录/查询） | 6.2.16 | 部分确认：adminer 6.3.2 healthy、子域 200；浏览器登录与 `SELECT VERSION()` 待 owner 人工确认。 |
+| iptv 4.15→4.84 中间变更（5.30.0） | 6.2.18 | 通过：iptv 5.30.0 healthy，`/`、`/admin`、`/interface.m3u` 均 200；日志显示加载 65 个分组、1101 个频道。 |
+| OpenLDAP v2 healthcheck `ldapsearch` PATH、旧 env 兼容性、seed LDIF 实际导入与消费方联调 | 6.2.10、6.2.4、6.2.11 | 通过：`/usr/bin/ldapsearch`（2.6.15）存在，healthcheck healthy；fresh 卷自动导入 base、ou=people（admin/demo）、ou=groups（glseven-admins/glseven-users）、`cn=admin` 带 uid=admin；389/636 绑定均成功；TLS 自签证书 SAN 正确（certs 目录属组 0、证书权限 604，与文档 911:911/644 有偏差但功能正常）；RabbitMQ LDAP 登录成功；Keycloak LDAP federation `openldap` 已同步 admin/demo；phpLDAPadmin healthy 200（浏览器登录待 owner 确认）。 |
+| Keycloak 26.8.0 其余 breaking 对照 realm 配置；Portainer OIDC 手工配置 | 6.2.11、6.2.9、6.2.17 | 通过（接口层）：Keycloak 26.8.4 healthy、`/health/ready` UP、OIDC discovery 200；realm `glseven` 已导入，clients 含 `grafana`/`gitlab`/`portainer`，secret 与 profile 一致；LDAP federation 已配置；Grafana oauth secret 已注入、6 个仪表盘；GitLab 登录页含 Keycloak 入口。浏览器端 Grafana/GitLab/Portainer OIDC 登录与 Portainer OIDC 手工配置待 owner 完成。 |
+| filebeat 9.6.0 / 回退、OpenLDAP TLS、MySQL 驱动、Nacos schema、Kafka healthcheck 等异常与回退记录 | 6.2.1–6.2.17 | 异常与修复：cadvisor disk 指标（7bf13b5）、Nacos 3.3.1 缺表（a1d93e5，宿主已手工应用 DDL）、setup-kibana 全新卷静默退出（237c9ea）、Nacos 首启 AI 资源导入瞬时超时、ELK data 目录权限 705、OpenLDAP 证书权限 604（后两者无害）；filebeat 无回退；未触发任何回滚。 |
+| 所有回滚流程演练（记录是否演练/仅按步骤核对） | Step 7 | 未演练：验收全部通过，仅按 7.1/7.2 步骤核对；旧数据目录 `*.pre-20261227` 与 `.env.sit.pre-20261227` 保留待 owner 确认后归档/删除。 |
+
+### 6.4 执行记录（2026-12-28）
+
+- **宿主**：192.168.31.100（LEGION），部署目录 `/vol1/1000/glseven-docker`，`--profile sit`，Docker 28.5.2 / Compose 2.40.3。
+- **起点 / 终点**：升级前 commit `62c007fc6e6f643b88997e9142f893d3147dfd62`（记录于 `/vol1/1000/pre-upgrade-20261227.sha`）；执行时先检出 `89d1ae3`，执行中修复提交 `7bf13b5`（cadvisor）、`a1d93e5`（Nacos schema）、`237c9ea`（setup-kibana），最终宿主工作树为 `237c9ea`（detached HEAD，与 `origin/develop` 一致）。
+- **凭据**：`.env.sit` 600、保留原口令并补齐 22 个新键、移除退役 `XXL_JOB_ACCESS_TOKEN`；`LDAP_ADMIN_PASSWORD_HASH` 用 `slappasswd` 生成；`XXL_JOB_GROUP_ACCESS_TOKEN` 用 `openssl rand -hex 24` 生成；`.env.sit.pre-20261227` 与 `.env.sit.with-old-xxl.*` 备份保留（600）。
+- **数据卷**：全新卷初始化；旧目录统一改名 `*.pre-20261227`（mysql redis mongo rabbitmq kafka prometheus grafana elk nexus3 portainer gitlab gitlab-runner openldap phpldapadmin iptv nacos xxl-job-admin）；备份在 `/vol1/1000/docker_volume/backup/20261228-054826`、`rabbitmq-definitions-20261227.json`、`ldap-v1-20261227.ldif`。
+- **启动**：`shutdown.sh --profile sit` → 6 域 `compose config -q` → `startup.sh --profile sit`（日志 `/vol1/1000/startup-20261227.log`，preflight 仅预期弱口令 WARN，无缺失/明文 WARN）；lunatv 经 `ghcr.nju.edu.cn` 镜像拉取；OpenLDAP TLS 证书由 `ensure_openldap_tls_certs` 生成；runtime 文件权限正确（0:0 700；999:999 600；65534:65534 600；1000:1000 600）。
+- **6.1–6.2 结果**：29 个容器全部 Up（有 healthcheck 的全部 healthy）；`nginx -t` OK；`ci/smoke-test.sh` → `Smoke: OK`；门户 15 卡片 / 15 stream 端口全部可达；6.2.1–6.2.19 逐项通过（浏览器人工项见下）。
+- **预期外告警/修复**：cadvisor v0.62.0 disk 指标导致抓取超时（7bf13b5）；Nacos 3.3.1 缺 3 张 AI 表（a1d93e5 + 宿主手工 DDL）；`setup-kibana.sh` 全新卷静默退出（237c9ea）；Nacos 首启内置 AI 资源导入 19 条瞬时写入超时；`elk/data` 权限 705、OpenLDAP 证书权限 604（无害偏差，已记录）。
+- **待 owner 人工完成（浏览器/一次性口令）**：Portainer 首次管理员创建（5 分钟窗口，超时需重启 portainer 重开）与 OIDC 配置；GitLab root 初始口令修改与按 `docs/runbooks/sit-cicd-bootstrap.md` 完成 runner 注册/组/项目/CI 变量/首条流水线；Nexus 初始管理员口令修改、LDAP 与 `setup-nexus-mirrors.sh`；Nacos 控制台首次管理员口令初始化；xxl-job `admin/123456` 登录后改密；Grafana/GitLab/Portainer 的 Keycloak OIDC 登录验收；Adminer 登录查询；phpLDAPadmin 登录。
+- **回滚**：未触发。快照与备份在 owner 确认前保留。
 
 ## 7. 回滚
 
