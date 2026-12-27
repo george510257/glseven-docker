@@ -34,6 +34,11 @@ INIT_DIR="$ROOT/infra/mysql/docker-entrypoint-initdb.d"
 [ ! -e "$INIT_DIR/init.sql" ] || fail "init.sql must be removed"
 [ -f "$INIT_DIR/10-create-users.sh" ] || fail "missing 10-create-users.sh"
 [ -x "$INIT_DIR/10-create-users.sh" ] || fail "10-create-users.sh must be executable"
+for sql_file in tables_xxl_job.sql nacos-mysql.sql; do
+  [ -f "$INIT_DIR/$sql_file" ] || fail "missing $sql_file"
+  assert_contains "$(cat "$INIT_DIR/$sql_file")" "SET NAMES utf8mb4;" \
+    "$sql_file must force utf8mb4 client charset before SQL"
+done
 
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/mysql" <<'EOF'
@@ -80,6 +85,7 @@ assert_contains "$mysql_sql" "grant all privileges on \`keycloak\`.* to \`keyclo
 assert_contains "$mysql_sql" "create user \`exporter\`@\`%\` identified with caching_sha2_password by '$mysql_exporter'" "exporter user"
 assert_contains "$mysql_sql" "grant process, replication client, select on *.* to \`exporter\`@\`%\`;" "exporter grant"
 assert_contains "$mysql_sql" "flush privileges;" "flush privileges"
+assert_contains "$mysql_sql" "SET NAMES utf8mb4;" "10-create-users.sh heredoc must force utf8mb4 client charset"
 
 if (
   export PATH="$tmp/bin:$PATH"

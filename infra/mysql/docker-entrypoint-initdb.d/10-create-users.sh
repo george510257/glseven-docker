@@ -23,6 +23,8 @@ keycloak_password="$(sql_escape "$MYSQL_KEYCLOAK_PASSWORD")"
 exporter_password="$(sql_escape "$MYSQL_EXPORTER_PASSWORD")"
 
 MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot <<SQL
+SET NAMES utf8mb4;
+
 -- 创建数据库 xxl_job
 create database \`xxl_job\` character set 'utf8mb4' collate 'utf8mb4_general_ci';
 -- 创建普通用户 xxl_job

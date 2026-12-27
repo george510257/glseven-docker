@@ -32,6 +32,7 @@ services:
     volumes:
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/mysql/data:/var/lib/mysql
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/mysql/conf.d:/etc/mysql/conf.d
+      - ./mysql/conf.d/zz-client-charset.cnf:/etc/mysql/conf.d/zz-client-charset.cnf:ro
       - ./mysql/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
     networks:
       glseven:
