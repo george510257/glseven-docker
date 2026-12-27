@@ -102,6 +102,79 @@ fix_dir_permissions() {
   fi
 }
 
+# OpenLDAP v2 自签 TLS 证书（复刻 v1 镜像启动时自动生成的行为）：v2 镜像不再自动生成证书，
+# 而 OPENLDAP_BOOTSTRAP_TLS=true + OPENLDAP_URLS 的 ldaps://:636 需要容器内
+# /container/services/openldap/assets/certs/{tls.crt,tls.key,ca.crt}。由 startup.sh 在创建目录后调用。
+# 幂等：证书与私钥已存在则保留（不轮换），仅缺 ca.crt 时从 tls.crt 复制。
+ensure_openldap_tls_certs() {
+  [ -n "${DOCKER_VOLUME:-}" ] || return 0
+  local certs_dir="$DOCKER_VOLUME/openldap/certs"
+  local crt="$certs_dir/tls.crt" key="$certs_dir/tls.key" ca="$certs_dir/ca.crt"
+  if [ -s "$crt" ] && [ -s "$key" ]; then
+    if [ ! -s "$ca" ]; then
+      if ! cp -f "$crt" "$ca"; then
+        echo "Error: failed to copy $crt to $ca" >&2
+        return 1
+      fi
+    fi
+    return 0
+  fi
+
+  echo "Generating OpenLDAP self-signed TLS certificate in $certs_dir ..."
+  if ! mkdir -p "$certs_dir"; then
+    echo "Error: cannot create $certs_dir" >&2
+    return 1
+  fi
+  if ! command -v openssl >/dev/null 2>&1; then
+    echo "Error: openssl is required to generate OpenLDAP TLS certificates in $certs_dir; install openssl or provide tls.crt/tls.key/ca.crt" >&2
+    return 1
+  fi
+
+  local tmp_key="$certs_dir/.tls.key.tmp.$$" tmp_crt="$certs_dir/.tls.crt.tmp.$$" tmp_cfg="$certs_dir/.tls.cnf.tmp.$$"
+  rm -f "$tmp_key" "$tmp_crt" "$tmp_cfg"
+  # 配置文件而非 -subj "/CN=..."：避免 Windows Git Bash 把 /CN 当路径转换，并附带 SAN。
+  if ! printf '%s\n' \
+      '[req]' \
+      'distinguished_name = dn' \
+      'x509_extensions = v3' \
+      'prompt = no' \
+      '' \
+      '[dn]' \
+      'CN = openldap' \
+      '' \
+      '[v3]' \
+      'subjectAltName = DNS:openldap, DNS:localhost, IP:127.0.0.1' > "$tmp_cfg"; then
+    rm -f "$tmp_cfg"
+    echo "Error: cannot write OpenSSL config $tmp_cfg" >&2
+    return 1
+  fi
+  if ! openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 3650 \
+      -config "$tmp_cfg" -keyout "$tmp_key" -out "$tmp_crt" >/dev/null 2>&1; then
+    rm -f "$tmp_cfg" "$tmp_key" "$tmp_crt"
+    echo "Error: openssl failed to generate OpenLDAP self-signed TLS certificate" >&2
+    return 1
+  fi
+  rm -f "$tmp_cfg"
+  chmod 600 "$tmp_key" 2>/dev/null || echo "WARN: chmod 600 $tmp_key failed, continuing..."
+  chmod 644 "$tmp_crt" 2>/dev/null || echo "WARN: chmod 644 $tmp_crt failed, continuing..."
+  if ! mv -f "$tmp_key" "$key" || ! mv -f "$tmp_crt" "$crt"; then
+    rm -f "$tmp_key" "$tmp_crt"
+    echo "Error: failed to install generated OpenLDAP TLS certificate in $certs_dir" >&2
+    return 1
+  fi
+  if ! cp -f "$crt" "$ca"; then
+    echo "Error: failed to write $ca" >&2
+    return 1
+  fi
+  chmod 644 "$ca" 2>/dev/null || echo "WARN: chmod 644 $ca failed, continuing..."
+  if ! chown 911:911 "$key" "$crt" "$ca" 2>/dev/null; then
+    # 非 root 宿主（macOS Docker Desktop）无法 chown 到容器 uid 911：放宽私钥读权限让容器可读。
+    echo "WARN: chown 911:911 $certs_dir failed, continuing..."
+    chmod 644 "$key" 2>/dev/null || echo "WARN: chmod 644 $key failed, continuing..."
+  fi
+  return 0
+}
+
 # 2) 配置档案校验（PROFILE_FILE 由 startup.sh / shutdown.sh 选择并导出）
 #    安全告警只读解析 profile（不 source、不打印值）：默认 WARN 不阻断，SECURITY_STRICT=1 fail-closed。
 warn_insecure_profile() {
@@ -125,7 +198,6 @@ warn_insecure_profile() {
     infra/rabbitmq/conf.d/10-ldap.conf
     security/keycloak/import/glseven-realm.json
     observability/grafana/conf/config/grafana.ini
-    security/openldap/bootstrap/admin-entry.ldif
   )
   [ -n "$profile" ] && [ -f "$profile" ] || return 0
 

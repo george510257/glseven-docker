@@ -1,6 +1,9 @@
-# Glseven 基础目录结构：people/groups 与演示用户。
-# fresh 卷由 osixia 种子通道自动导入；存量库手动导入命令见 README「统一账号（SSO）」。
-# 口令均为开发默认：admin=admin123（统一超级管理员），demo=Demo@2026（普通用户）。
+# Glseven v2 自定义数据 LDIF（挂载到容器 /container/services/openldap-bootstrap/assets/ldif/data/custom）。
+# base 条目 dc=glseven,dc=com 由 v2 bootstrap 依 OPENLDAP_BOOTSTRAP_* 自动创建；rootDN
+# cn=admin,dc=glseven,dc=com 由 olcRootDN/olcRootPW（profile 的 LDAP_ADMIN_PASSWORD_HASH）配置，
+# 无需目录条目即可 bind——本文件不再包含重复的 base 或 cn=admin 条目（原 admin-entry.ldif 已删除）。
+# 仅在数据/配置目录均为空（fresh 卷首启）时由 bootstrap slapadd 自动导入；存量库手动导入命令见 README「统一账号（SSO）」。
+# 口令均为开发默认（SSHA 哈希）：admin=admin123（统一超级管理员），demo=Demo@2026（普通用户）。
 
 dn: ou=people,dc=glseven,dc=com
 objectClass: organizationalUnit

@@ -134,7 +134,7 @@ chown_top() {
 # top 表示只 chown 顶层目录、不递归：GitLab 的 config/logs/data 由多个服务用户共同持有，
 # 递归 chown 会把 redis(997)/postgresql(996) 的既有文件刷成 998，重部署后这两个服务无法启动
 # （2026-11-22 sit 重部署实测：dump.rdb Permission denied，gitlab-ctl status 两者 down）。
-# 属主 uid 依据：nexus3=200、prometheus=65534(nobody)、grafana=472、kafka=1000、phpldapadmin=82(www-data)、gitlab=998。
+# 属主 uid 依据：nexus3=200、prometheus=65534(nobody)、grafana=472、kafka=1000、phpldapadmin=82(www-data)、gitlab=998、openldap=911（v2 镜像 USER ldap）。
 # elk 镜像 sebp/elk:9.5.2 内 ES 以 uid 991 运行（ES_UID=991），数据目录必须是 991：
 # 属主为 1000 时 ES 无法写入，会因 data-path 健康检查失败而拒绝参选 master，Kibana 恒 503
 # （2026-11-22 sit 实测）。
@@ -152,6 +152,9 @@ DIR_SPECS=(
   "phpldapadmin 82"
   "phpldapadmin/sessions 82"
   "phpldapadmin/logs 82"
+  "openldap/data 911"
+  "openldap/config 911"
+  "openldap/certs 911"
   "gitlab/config 0 top"
   "gitlab/logs 998 top"
   "gitlab/data 998 top"
@@ -180,6 +183,9 @@ for spec in "${DIR_SPECS[@]}"; do
   dir="$DOCKER_VOLUME/$rel"
   chmod 755 "$dir" 2>/dev/null || echo "WARN: chmod 755 $dir failed, continuing..."
 done
+
+# OpenLDAP v2 自签 TLS 证书（幂等；缺失时用 openssl 生成到 $DOCKER_VOLUME/openldap/certs，供 636 LDAPS 使用）
+ensure_openldap_tls_certs
 
 # 按 profile 渲染运行时配置（生成物放在 ${DOCKER_VOLUME}/runtime/<component>/，见 common/runtime-config.sh）
 render_runtime_config

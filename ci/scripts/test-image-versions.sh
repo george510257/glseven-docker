@@ -33,9 +33,9 @@ platform/docker-compose.yml|mongo-express|mongo-express:1.0.2
 platform/docker-compose.yml|gitlab|gitlab/gitlab-ce:19.6.1-ce.0
 platform/docker-compose.yml|gitlab-runner|gitlab/gitlab-runner:v19.6.0
 portal/docker-compose.yml|nginx|nginx:1.30.4
-security/docker-compose.yml|openldap|osixia/openldap:1.5.0
-security/docker-compose.yml|php-ldap-admin|phpldapadmin/phpldapadmin:2.3.11
-security/docker-compose.yml|keycloak|keycloak/keycloak:26.7.3
+security/docker-compose.yml|openldap|osixia/openldap:2.6.15
+security/docker-compose.yml|php-ldap-admin|phpldapadmin/phpldapadmin:2.3.13
+security/docker-compose.yml|keycloak|keycloak/keycloak:26.8.4
 EOF
 }
 

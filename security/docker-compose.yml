@@ -16,35 +16,32 @@ services:
 # Security 172.18.3.x ==============================================================================
 
   openldap:
-    # openldap v1 已官方弃用，v2 仅有 alpha 版；等 v2 稳定版发布后再做一次性迁移。
+    # osixia/openldap v2（OpenLDAP 2.6.15）：破坏性重写，不复用 v1 数据/配置卷（宿主旧卷先备份/改名）。
+    # 首启由 bootstrap env 创建 base（dc=glseven,dc=com）与 rootDN（cn=admin,...）；自定义条目仅在
+    # 数据/配置目录均为空的首启导入（见 ./openldap/bootstrap/）。
     extends: *healthy
-    image: osixia/openldap:1.5.0
+    image: osixia/openldap:2.6.15
     container_name: openldap
     hostname: openldap
     env_file:
       - env/openldap.env
     volumes:
-      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/openldap/data:/var/lib/ldap
-      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/openldap/config:/etc/ldap/slapd.d
-      # admin-entry.ldif 经 osixia 官方种子通道（LDAP_SEED_INTERNAL_LDIF_PATH）注入：entrypoint 把
-      # /seed-ldif 复制进容器内 custom ldif 目录，仅当数据库为空（fresh 卷首启初始化）时消费——
-      # 提供 cn=admin（含 uid=admin，PLA uid 登录模式的前提，见文件头注释）；已初始化的库跳过，
-      # 后期增改条目走 ldapadd 手动导入（命令见 admin-entry.ldif 头部）。
-      # 注意勿直挂 custom 目录到该容器路径：首启完成后 LDAP_REMOVE_CONFIG_AFTER_SETUP（默认 true）
-      # 会 rm -rf assets/config——挂载点本身因 EBUSY 删不掉（service 退出、容器死亡），但其内容
-      # 会先被清空，即宿主机上的 ldif 源文件被销毁（NAS 实测复现，详见 admin-entry.ldif 历史）。
-      # :ro 挂载的附带好处是 entrypoint 的模板 sed -i 改写落在容器内副本，不触碰仓库源文件。
-      - ./openldap/bootstrap:/seed-ldif:ro
+      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/openldap/data:/var/lib/openldap/openldap-data
+      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/openldap/config:/etc/openldap/slapd.d
+      # v2 自定义数据 LDIF 目录：bootstrap 在临时副本中渲染后与内置 00-organization.ldif 合并 slapadd，
+      # 故可 :ro 挂载且不会改写仓库源文件；仅当数据/配置目录均为空（fresh 卷首启）时导入。
+      - ./openldap/bootstrap:/container/services/openldap-bootstrap/assets/ldif/data/custom:ro
+      # v2 的 OPENLDAP_BOOTSTRAP_TLS=true 需要 tls.crt/tls.key/ca.crt（镜像不再自动生成）；自签证书由
+      # startup.sh 首次生成到宿主该目录（复刻 v1 容器启动自动生成自签证书的行为）。
+      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/openldap/certs:/container/services/openldap/assets/certs:ro
     environment:
-      # 管理员口令来自 gitignored profile；:? 在缺失/为空时让启动直接失败。
-      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?LDAP_ADMIN_PASSWORD is required (set it in the active profile)}
-      LDAP_SEED_INTERNAL_LDIF_PATH: /seed-ldif
-      # 必须为 false：默认 true 会在首启初始化完成后 rm -rf 容器内 assets/config，
-      # 而 /seed-ldif → assets/config/bootstrap/ldif/custom 的复制发生在**每次**启动——
-      # NAS 重启（容器 restart 而非 recreate）后目录已不存在，cp 失败即崩溃循环
-      # （2026-10-07 实测：openldap 重启 24 次后永久 down，日志 cp: No such file or directory）。
-      # 置 false 保留 assets/config，宿主侧 slapd.d 卷的初始化行为不变。
-      LDAP_REMOVE_CONFIG_AFTER_SETUP: "false"
+      # 管理员口令哈希来自 gitignored profile（slappasswd 生成的 {SSHA}...）；:? 在缺失/为空时让启动直接失败。
+      OPENLDAP_BOOTSTRAP_ORGANIZATION: "glseven"
+      OPENLDAP_BOOTSTRAP_SUFFIX: "dc=glseven,dc=com"
+      OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED: ${LDAP_ADMIN_PASSWORD_HASH:?LDAP_ADMIN_PASSWORD_HASH is required (set it in the active profile)}
+      OPENLDAP_BOOTSTRAP_CONFIG_ROOT_PASSWORD_HASHED: ${LDAP_ADMIN_PASSWORD_HASH:?LDAP_ADMIN_PASSWORD_HASH is required (set it in the active profile)}
+      # v2 默认监听 3890/6360；显式保持 389/636 以兼容 portal stream 与各消费方。
+      OPENLDAP_URLS: "ldap://:389 ldaps://:636 ldapi:///"
     networks:
       glseven:
         ipv4_address: 172.18.3.1
@@ -53,7 +50,7 @@ services:
 
   php-ldap-admin:
     extends: *healthy
-    image: phpldapadmin/phpldapadmin:2.3.11
+    image: phpldapadmin/phpldapadmin:2.3.13
     container_name: php-ldap-admin
     hostname: php-ldap-admin
     env_file:
@@ -79,7 +76,7 @@ services:
     # start-dev 为官方开发模式（免 TLS/hostname 配置）；数据全部在 MySQL，容器无状态不挂数据卷。
     # mysql 在 infra 域：跨 compose project 不写 depends_on，由 DEFERRED 批次（MySQL 已健康）时序保证。
     extends: *healthy
-    image: keycloak/keycloak:26.7.3
+    image: keycloak/keycloak:26.8.4
     container_name: keycloak
     hostname: keycloak
     command: ["start-dev", "--import-realm"]

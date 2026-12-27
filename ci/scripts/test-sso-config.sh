@@ -7,14 +7,18 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 pass() { printf 'ok: %s\n' "$*"; }
 
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/glseven-sso-config-tests.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+
 REALM="$ROOT/security/keycloak/import/glseven-realm.json.tmpl"
 LDIF="$ROOT/security/openldap/bootstrap/10-base-structure.ldif"
+OPENLDAP_ENV="$ROOT/security/env/openldap.env"
 GRAFANA_INI="$ROOT/observability/grafana/conf/config/grafana.ini"
 GITLAB_RB="$ROOT/platform/gitlab/gitlab.rb"
 GITLAB_ENV="$ROOT/platform/env/gitlab.env"
 OBSERVABILITY_COMPOSE="$ROOT/observability/docker-compose.yml"
 PLATFORM_COMPOSE="$ROOT/platform/docker-compose.yml"
-KEYCLOAK_COMPOSE="$ROOT/security/docker-compose.yml"
+SECURITY_COMPOSE="$ROOT/security/docker-compose.yml"
 RABBIT_COMPOSE="$ROOT/infra/docker-compose.yml"
 RABBIT_PLUGINS="$ROOT/infra/rabbitmq/enabled_plugins"
 RABBIT_LDAP="$ROOT/infra/rabbitmq/conf.d/10-ldap.conf.tmpl"
@@ -61,7 +65,111 @@ for dn in "ou=people,dc=glseven,dc=com" "ou=groups,dc=glseven,dc=com" \
   grep -q "^dn: $dn$" "$LDIF" || fail "LDIF missing dn: $dn"
 done
 grep -q '^member: uid=admin,ou=people,dc=glseven,dc=com$' "$LDIF" || fail "LDIF missing admin membership"
+# v2 bootstrap 已建 base 与 rootDN；custom LDIF 只保留非重复条目（用户/组）。
+grep -q '^userPassword: {SSHA}PFBxcH6Ja8qp2fNzOZvAxB/gXx+kFzLf$' "$LDIF" ||
+  fail "LDIF must preserve demo user SSHA password hash"
+[ ! -e "$ROOT/security/openldap/bootstrap/admin-entry.ldif" ] ||
+  fail "admin-entry.ldif must be removed (v2 rootDN needs no entry; plaintext password)"
+! grep -q '^dn: dc=glseven,dc=com$' "$LDIF" || fail "LDIF must not duplicate base entry"
+! grep -q '^dn: cn=admin,dc=glseven,dc=com$' "$LDIF" || fail "LDIF must not duplicate rootDN entry"
 pass "LDAP structure"
+
+# ---- OpenLDAP v2 compose ----
+[ -f "$SECURITY_COMPOSE" ] || fail "missing $SECURITY_COMPOSE"
+grep -Fq '/openldap/data:/var/lib/openldap/openldap-data' "$SECURITY_COMPOSE" ||
+  fail "openldap data volume target must be /var/lib/openldap/openldap-data"
+grep -Fq '/openldap/config:/etc/openldap/slapd.d' "$SECURITY_COMPOSE" ||
+  fail "openldap config volume target must be /etc/openldap/slapd.d"
+grep -Fq '/openldap/certs:/container/services/openldap/assets/certs:ro' "$SECURITY_COMPOSE" ||
+  fail "openldap TLS certs mount missing"
+grep -Fq './openldap/bootstrap:/container/services/openldap-bootstrap/assets/ldif/data/custom:ro' "$SECURITY_COMPOSE" ||
+  fail "openldap custom LDIF mount missing"
+grep -Fq 'OPENLDAP_BOOTSTRAP_ORGANIZATION: "glseven"' "$SECURITY_COMPOSE" ||
+  fail "openldap must set OPENLDAP_BOOTSTRAP_ORGANIZATION"
+grep -Fq 'OPENLDAP_BOOTSTRAP_SUFFIX: "dc=glseven,dc=com"' "$SECURITY_COMPOSE" ||
+  fail "openldap must set OPENLDAP_BOOTSTRAP_SUFFIX"
+grep -Fq 'OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED: ${LDAP_ADMIN_PASSWORD_HASH:?' "$SECURITY_COMPOSE" ||
+  fail "openldap must inject data root password hash from profile"
+grep -Fq 'OPENLDAP_BOOTSTRAP_CONFIG_ROOT_PASSWORD_HASHED: ${LDAP_ADMIN_PASSWORD_HASH:?' "$SECURITY_COMPOSE" ||
+  fail "openldap must inject config root password hash from profile"
+grep -Fq 'OPENLDAP_URLS: "ldap://:389 ldaps://:636 ldapi:///"' "$SECURITY_COMPOSE" ||
+  fail "openldap must keep explicit 389/636 listener URLs"
+grep -Fq 'ipv4_address: 172.18.3.1' "$SECURITY_COMPOSE" ||
+  fail "openldap fixed IP missing"
+for old in \
+  'LDAP_SEED_INTERNAL_LDIF_PATH' \
+  'LDAP_REMOVE_CONFIG_AFTER_SETUP' \
+  '/var/lib/ldap' \
+  '/etc/ldap/slapd.d' \
+  'LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?'; do
+  ! grep -Fq -- "$old" "$SECURITY_COMPOSE" || fail "openldap compose still references v1 setting: $old"
+done
+[ -f "$OPENLDAP_ENV" ] || fail "missing $OPENLDAP_ENV"
+grep -q '^OPENLDAP_BOOTSTRAP_TLS=true$' "$OPENLDAP_ENV" ||
+  fail "openldap.env must enable OPENLDAP_BOOTSTRAP_TLS for ldaps 636"
+if grep -qE '^[[:space:]]*(export[[:space:]]+)?(LDAP_ORGANISATION|LDAP_DOMAIN|LDAP_ADMIN_PASSWORD)=' "$OPENLDAP_ENV"; then
+  fail "openldap.env must not contain v1 or credential variables"
+fi
+grep -q 'ensure_openldap_tls_certs' "$ROOT/startup.sh" ||
+  fail "startup.sh must generate OpenLDAP v2 self-signed TLS certs"
+grep -q '"openldap/data 911"' "$ROOT/startup.sh" ||
+  fail "DIR_SPECS must own openldap/data as uid 911 (v2 runs as ldap)"
+grep -q '"openldap/config 911"' "$ROOT/startup.sh" ||
+  fail "DIR_SPECS must own openldap/config as uid 911 (v2 runs as ldap)"
+pass "openldap v2 compose"
+
+# ---- OpenLDAP v2 TLS 自签证书生成（startup 调用，幂等） ----
+mkdir -p "$tmp/bin" "$tmp/certs-vol"
+cat > "$tmp/bin/openssl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${FAKE_OPENSSL_LOG:?}"
+out=""; key=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -out) out="$2"; shift 2 ;;
+    -keyout) key="$2"; shift 2 ;;
+    -config) cat "$2" >> "${FAKE_OPENSSL_LOG:?}"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+printf 'FAKE CERT\n' > "$out"
+printf 'FAKE KEY\n' > "$key"
+EOF
+cat > "$tmp/bin/chown" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+chmod +x "$tmp/bin/openssl" "$tmp/bin/chown"
+(
+  export PATH="$tmp/bin:$PATH"
+  export DOCKER_VOLUME="$tmp/certs-vol"
+  export FAKE_OPENSSL_LOG="$tmp/openssl.args"
+  # shellcheck source=../../common/preflight.sh
+  source "$ROOT/common/preflight.sh"
+  ensure_openldap_tls_certs >/dev/null
+) || fail "ensure_openldap_tls_certs must generate self-signed certs"
+certs_dir="$tmp/certs-vol/openldap/certs"
+for f in tls.crt tls.key ca.crt; do
+  [ -s "$certs_dir/$f" ] || fail "ensure_openldap_tls_certs missing $f"
+done
+grep -q 'CN = openldap' "$tmp/openssl.args" ||
+  fail "self-signed cert CN must be openldap"
+grep -q 'FAKE CERT' "$certs_dir/ca.crt" || fail "ca.crt must copy the self-signed cert"
+# 幂等：已有证书不重新生成，缺失的 ca.crt 从 tls.crt 补回
+printf 'KEEP\n' > "$certs_dir/tls.crt"
+rm -f "$certs_dir/ca.crt"
+(
+  export PATH="$tmp/bin:$PATH"
+  export DOCKER_VOLUME="$tmp/certs-vol"
+  export FAKE_OPENSSL_LOG="$tmp/openssl.args.second"
+  # shellcheck source=../../common/preflight.sh
+  source "$ROOT/common/preflight.sh"
+  ensure_openldap_tls_certs >/dev/null
+) || fail "ensure_openldap_tls_certs must be idempotent"
+[ "$(cat "$certs_dir/tls.crt")" = "KEEP" ] || fail "existing OpenLDAP TLS cert must not be overwritten"
+grep -q 'KEEP' "$certs_dir/ca.crt" || fail "missing ca.crt must be restored from tls.crt"
+[ ! -e "$tmp/openssl.args.second" ] || fail "existing OpenLDAP TLS cert must not invoke openssl"
+pass "openldap v2 TLS certs"
 
 # ---- Keycloak realm / compose ----
 [ -f "$REALM" ] || fail "missing $REALM"
@@ -79,9 +187,10 @@ for pair in \
   portainer:KEYCLOAK_CLIENT_SECRET_PORTAINER; do
   assert_client "${pair%%:*}" "${pair#*:}"
 done
-grep -q -- '--import-realm' "$KEYCLOAK_COMPOSE" || fail "keycloak must import realm"
-grep -q 'keycloak.glseven.local' "$KEYCLOAK_COMPOSE" || fail "keycloak network alias missing"
-grep -q 'runtime/keycloak/glseven-realm.json:/opt/keycloak/data/import/glseven-realm.json:ro' "$KEYCLOAK_COMPOSE" || fail "realm import mount missing"
+grep -Fq 'command: ["start-dev", "--import-realm"]' "$SECURITY_COMPOSE" ||
+  fail "keycloak must start with start-dev --import-realm"
+grep -q 'keycloak.glseven.local' "$SECURITY_COMPOSE" || fail "keycloak network alias missing"
+grep -q 'runtime/keycloak/glseven-realm.json:/opt/keycloak/data/import/glseven-realm.json:ro' "$SECURITY_COMPOSE" || fail "realm import mount missing"
 grep -q 'partial import' "$ROOT/security/keycloak/README.md" || fail "keycloak README missing partial import note"
 pass "keycloak realm"
 

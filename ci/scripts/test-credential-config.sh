@@ -201,14 +201,21 @@ assert_contains "$xxl_props" 'spring.datasource.password=${XXL_DB_PASSWORD}' \
 assert_not_contains "$xxl_props" 'spring.datasource.password=xxl_job' \
   "xxl-job properties must not contain default DB password"
 
-# ---- security 域：openldap v1 过渡 / phpLDAPadmin / keycloak 凭据收口 ----
+# ---- security 域：openldap v2 bootstrap / phpLDAPadmin / keycloak 凭据收口 ----
 security_compose="$(cat "$ROOT/security/docker-compose.yml")"
 no_plaintext_env_key security/env/openldap.env LDAP_ADMIN_PASSWORD
+no_plaintext_env_key security/env/openldap.env LDAP_ADMIN_PASSWORD_HASH
 no_plaintext_env_key security/env/phpldapadmin.env LDAP_PASSWORD
 no_plaintext_env_key security/env/phpldapadmin.env APP_KEY
 no_plaintext_env_key security/env/keycloak.env KC_DB_PASSWORD
-assert_contains "$security_compose" 'LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?' \
-  "openldap must inject LDAP_ADMIN_PASSWORD from profile"
+[ ! -e "$ROOT/security/openldap/bootstrap/admin-entry.ldif" ] ||
+  fail "admin-entry.ldif must be removed (v2 rootDN needs no entry; plaintext password)"
+assert_contains "$security_compose" 'OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED: ${LDAP_ADMIN_PASSWORD_HASH:?' \
+  "openldap must inject data root password hash from profile"
+assert_contains "$security_compose" 'OPENLDAP_BOOTSTRAP_CONFIG_ROOT_PASSWORD_HASHED: ${LDAP_ADMIN_PASSWORD_HASH:?' \
+  "openldap must inject config root password hash from profile"
+assert_not_contains "$security_compose" 'LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?' \
+  "openldap must not use v1 LDAP_ADMIN_PASSWORD env"
 assert_contains "$security_compose" 'LDAP_PASSWORD: ${LDAP_ADMIN_PASSWORD:?' \
   "php-ldap-admin must inject LDAP_PASSWORD from profile"
 assert_contains "$security_compose" 'APP_KEY: ${PHPLDAPADMIN_APP_KEY:?' \
@@ -385,7 +392,7 @@ assert_not_contains "$omc_skill" 'APISIX_ADMIN_KEY' \
 
 # ---- total scan：tracked env/模板/配置/技能不再残留明文凭据 ----
 # compose 中允许保留 ${VAR:-弱默认} fallback；这里只拦截非 fallback 的已知明文。
-# 过渡期未纳入：security/openldap/bootstrap/admin-entry.ldif（OpenLDAP 升级任务重写）与仓库 README（文档任务修正）。
+# 过渡期未纳入：仓库 README（文档任务修正）。
 secret_assign_re='^[[:space:]]*(export[[:space:]]+)?["]?[A-Za-z0-9_.-]*(PASSWORD|PASS|SECRET|TOKEN|APP_KEY|BINDCREDENTIAL)[A-Za-z0-9_.-]*["]?[[:space:]]*=[[:space:]]*[^[:space:]]'
 scan_list="$tmp/total-scan-files"
 : > "$scan_list"
@@ -407,6 +414,7 @@ for rel in \
   observability/mysqld-exporter/conf/my.cnf.tmpl \
   platform/xxl-job-admin/application.properties \
   security/keycloak/import/glseven-realm.json.tmpl \
+  security/openldap/bootstrap/10-base-structure.ldif \
   skills/glseven-env/SKILL.md \
   skills/glseven-env/references/endpoints.md \
   skills/glseven-env/references/connect-recipes.md \
@@ -434,6 +442,7 @@ for literal in \
   'JuwqTpSGIF7MzSy8IZTR1mElOXV4tSGZfyQiX44Rb88=' \
   'LDAP_PASSWORD=admin' \
   'LDAP_ADMIN_PASSWORD=admin' \
+  'userPassword: admin' \
   'KC_DB_PASSWORD=keycloak' \
   'ME_CONFIG_BASICAUTH_PASSWORD=admin' \
   'ME_CONFIG_MONGODB_ADMINPASSWORD=root' \
