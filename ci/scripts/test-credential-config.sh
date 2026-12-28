@@ -408,6 +408,8 @@ for key in OPENMAIC_POSTGRES_PASSWORD OPENMAIC_ACCESS_CODE; do
 done
 assert_contains "$(cat "$ROOT/apps/env/openmaic.env")" 'OWNER_SINGLE_USER=true' \
   "apps/env/openmaic.env must keep non-secret config"
+assert_contains "$(cat "$ROOT/apps/env/openmaic.env")" 'COOKIE_SECURE=0' \
+  "apps/env/openmaic.env must disable Secure cookie for pure HTTP portal"
 assert_contains "$apps_compose" 'DATABASE_URL: "postgres://openmaic:${OPENMAIC_POSTGRES_PASSWORD:?' \
   "openmaic must inject DATABASE_URL from profile"
 assert_contains "$apps_compose" '@postgres:5432/openmaic"' \

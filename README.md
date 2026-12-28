@@ -143,6 +143,7 @@ mysql 3306、postgres 5433（宿主为避开 NAS 自带 postgresql 的 5432，�
 - 构建加速：`args` 设 `DEBIAN_MIRROR` / `ALPINE_MIRROR`（均为 `mirrors.tuna.tsinghua.edu.cn`；v1.7.1 Dockerfile 基于 `node:22-alpine`，实际读取 `ALPINE_MIRROR`）与 `NPM_REGISTRY=https://registry.npmmirror.com`。
 - 使用共享 `postgres`（infra 域 `postgres:19.0`，数据卷 `$DOCKER_VOLUME/postgres/data`，uid 999）：空数据卷首启时由 `infra/postgres/docker-entrypoint-initdb.d/10-create-users.sh` 创建 `openmaic` 角色与 `openmaic` 库；`openmaic`（uid 1001，数据卷 `$DOCKER_VOLUME/openmaic/data` 对应 `/app/data`）经 `DATABASE_URL=postgres://openmaic:...@postgres:5432/openmaic` 连接。模型/LLM Key 在 UI 里配置，不需要预置。未引入上游可选的 runtime / video-export profile。
 - 经门户对外发布时必须设置长随机 `OPENMAIC_ACCESS_CODE`；`OPENMAIC_POSTGRES_PASSWORD` 只用字母和数字（上游 `DATABASE_URL` 未做 URL 编码）。
+- 门户是纯 HTTP 入口，`apps/env/openmaic.env` 固定 `COOKIE_SECURE=0`：上游 `cookiesAreSecure()` 默认返回 `true`（仅当 `COOKIE_SECURE=0` 时返回 `false`），访问码登录设置的 cookie 会带 `Secure` 标志，浏览器在 `http://` 下拒收，导致登录后全部 `/api/*` 请求被 middleware 以 401 `Access code required` 拒绝。若未来改走 HTTPS 入口可移除该设置。
 - PostgreSQL（共享）：宿主经 nginx stream 用 `postgres.glseven.local:5433` 或 `psql -h postgres.glseven.local -p 5433 -U postgres -d postgres` 连接（宿主 5433 避开 NAS 自带 postgresql 占用的 5432；超级用户口令为 profile 的 `POSTGRES_ROOT_PASSWORD`）；容器网络内直连 `postgres:5432`。openmaic 角色口令取 `OPENMAIC_POSTGRES_PASSWORD`，`psql "postgres://openmaic:<OPENMAIC_POSTGRES_PASSWORD>@postgres.glseven.local:5433/openmaic"`。
 
 ### ELK + filebeat 日志闭环

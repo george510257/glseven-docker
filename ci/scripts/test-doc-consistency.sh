@@ -58,6 +58,8 @@ for key in MYSQL_ROOT_PASSWORD MYSQL_XXL_PASSWORD MYSQL_NACOS_PASSWORD MYSQL_KEY
   grep -Fq "$key" "$ROOT/README.md" || fail "README 轮换清单缺少 $key"
 done
 
+grep -Fq 'COOKIE_SECURE=0' "$ROOT/README.md" || fail "README OpenMAIC 章节未说明纯 HTTP 需 COOKIE_SECURE=0"
+
 for doc in AGENTS.md CLAUDE.md .omc/skills/glseven-docker-ops/SKILL.md; do
   grep -Fq 'XXL_JOB_GROUP_ACCESS_TOKEN' "$ROOT/$doc" || fail "$doc 未更新为 profile 键 XXL_JOB_GROUP_ACCESS_TOKEN"
   ! grep -Fq 'XXL_JOB_ACCESS_TOKEN' "$ROOT/$doc" || fail "$doc 仍引用退役键 XXL_JOB_ACCESS_TOKEN"
