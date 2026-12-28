@@ -33,6 +33,7 @@
 | Grafana | `grafana.glseven.local:3000` |
 | Kibana | `elk.glseven.local:5601` |
 | MoonTV | `moontv.glseven.local:3000` |
+| OpenMAIC | `openmaic.glseven.local:3000` |
 | iPTV | `iptv.glseven.local:1905/admin` |
 
 ## 解析与端口规则

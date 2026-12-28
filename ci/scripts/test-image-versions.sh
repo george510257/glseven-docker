@@ -9,6 +9,8 @@ expected_images() {
   cat <<'EOF'
 apps/docker-compose.yml|moontv|ghcr.io/moontechlab/lunatv:v100.1.3
 apps/docker-compose.yml|iptv|akiralereal/iptv:5.30.0
+apps/docker-compose.yml|openmaic|openmaic:1.7.1
+apps/docker-compose.yml|openmaic-postgres|postgres:16
 infra/docker-compose.yml|mysql|mysql:26.10.0
 infra/docker-compose.yml|redis|redis:8.12.2
 infra/docker-compose.yml|mongo|mongo:9.0.9

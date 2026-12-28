@@ -3,9 +3,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
-grep -Fq '6 个职能域、29 个容器' "$ROOT/README.md" || fail "README 域/容器数量未更新"
+grep -Fq '6 个职能域、31 个容器' "$ROOT/README.md" || fail "README 域/容器数量未更新"
 grep -Fq '六域结构与启动时序' "$ROOT/README.md" || fail "README 结构标题未更新"
-grep -Fq '21 个主机名' "$ROOT/README.md" || fail "README hosts 数量未更新"
+grep -Fq '22 个主机名' "$ROOT/README.md" || fail "README hosts 数量未更新"
 grep -Fq -- '--env-file .env.local' "$ROOT/README.md" || fail "README 命令迁移仍指向旧 .env"
 ! grep -Fq 'MySQL/Mongo' "$ROOT/README.md" || fail "README 仍称 Adminer 支持 MongoDB"
 grep -Fq 'MySQL 管理' "$ROOT/README.md" || fail "README Adminer 描述未更新"
@@ -54,7 +54,7 @@ for key in MYSQL_ROOT_PASSWORD MYSQL_XXL_PASSWORD MYSQL_NACOS_PASSWORD MYSQL_KEY
   RABBITMQ_DEFAULT_PASS NACOS_SERVICE_PASSWORD NACOS_AUTH_TOKEN \
   XXL_JOB_GROUP_ACCESS_TOKEN GRAFANA_ADMIN_PASSWORD KEYCLOAK_ADMIN_PASSWORD \
   KEYCLOAK_CLIENT_SECRET_GRAFANA KEYCLOAK_CLIENT_SECRET_GITLAB KEYCLOAK_CLIENT_SECRET_PORTAINER \
-  LDAP_ADMIN_PASSWORD; do
+  LDAP_ADMIN_PASSWORD OPENMAIC_POSTGRES_PASSWORD OPENMAIC_ACCESS_CODE; do
   grep -Fq "$key" "$ROOT/README.md" || fail "README 轮换清单缺少 $key"
 done
 

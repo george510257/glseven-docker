@@ -381,6 +381,20 @@ assert_contains "$apps_compose" 'USERNAME: ${MOONTV_USERNAME:?' \
 assert_contains "$apps_compose" 'PASSWORD: ${MOONTV_PASSWORD:?' \
   "moontv must inject PASSWORD from profile"
 
+# ---- apps：openmaic 凭据收口 ----
+[ -f "$ROOT/apps/env/openmaic.env" ] || fail "missing apps/env/openmaic.env"
+for key in OPENMAIC_POSTGRES_PASSWORD OPENMAIC_ACCESS_CODE; do
+  no_plaintext_env_key apps/env/openmaic.env "$key"
+done
+assert_contains "$(cat "$ROOT/apps/env/openmaic.env")" 'OWNER_SINGLE_USER=true' \
+  "apps/env/openmaic.env must keep non-secret config"
+assert_contains "$apps_compose" 'DATABASE_URL: "postgres://openmaic:${OPENMAIC_POSTGRES_PASSWORD:?' \
+  "openmaic must inject DATABASE_URL from profile"
+assert_contains "$apps_compose" 'ACCESS_CODE: ${OPENMAIC_ACCESS_CODE:?' \
+  "openmaic must inject ACCESS_CODE from profile"
+assert_contains "$apps_compose" 'POSTGRES_PASSWORD: ${OPENMAIC_POSTGRES_PASSWORD:?' \
+  "openmaic-postgres must inject POSTGRES_PASSWORD from profile"
+
 # ---- skills / .omc：凭据位置约定 ----
 env_skill="$(cat "$ROOT/skills/glseven-env/SKILL.md")"
 assert_not_contains "$env_skill" '默认凭据在 glseven-docker' \

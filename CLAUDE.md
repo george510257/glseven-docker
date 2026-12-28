@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 本仓库是什么
 
-纯配置编排仓库：6 个职能域、29 个容器（nginx 门户 + 28 个后端服务；GitLab/Runner 仅 sit 档案启动），共用外部网络 `glseven`（172.18.0.0/16），数据绑定宿主目录。没有应用代码，也没有构建步骤。
+纯配置编排仓库：6 个职能域、31 个容器（nginx 门户 + 30 个后端服务；GitLab/Runner 仅 sit 档案启动），共用外部网络 `glseven`（172.18.0.0/16），数据绑定宿主目录。没有应用代码，也没有构建步骤。
 
 改动几乎只落在 `<域>/docker-compose.yml`、`<域>/env/*.env`、`portal/conf/**`、`.gitlab-ci.yml`、`ci/**` 和各组件自身配置文件上。「测试」由三类组成：Compose 静态渲染、Bash 脚本测试、起环境后的实时探测。CI 跑前两类，因此本地提交前应执行同一组命令。
 
@@ -63,7 +63,7 @@ curl -I http://<容器名>.glseven.local:<原生端口>
 
 **`common/compose-list.sh` 是启动顺序的唯一数据源。** 它定义 `COMPOSE_FILES_BASE` / `_DEFERRED` / `_PORTAL`、`PLATFORM_SIT_ONLY_SERVICES` 与 Apple Silicon 的 observability 子集，`startup.sh`、`shutdown.sh` 共同消费。新增域只改这一个文件。时序：BASE（infra + observability）→ 等 MySQL healthy（120s 超时）→ DEFERRED（security + platform + apps）→ PORTAL。platform 在 local 启动时用 `config --services` 减去 `PLATFORM_SIT_ONLY_SERVICES`，不用 compose profiles。
 
-**nginx（portal）是唯一持有宿主端口的容器。** 发布 24 个端口 = 8080 共享入口（门户 + GitLab + 5 个原生服务）+ 8 个原生 HTTP 监听 + 15 条 stream 透明转发；其余 28 个服务 `ports:` 一律为空；宿主绑定地址由 profile 的 `PORT_BIND_IP` 控制（local 默认 `127.0.0.1`，sit 默认 `0.0.0.0`）。配置按容器拆分：HTTP vhost 在 `portal/conf/conf.d/<容器名>.conf`（每个有 HTTP 入口的容器一个，另有 `00-default-catchall.conf` 处理裸 IP 与共享端口兜底，`00-` 前缀不可去掉），TCP 在 `portal/conf/stream-conf.d/<容器名>.conf`（9 个文件覆盖 15 条 stream）。核心规则：**nginx 监听端口 = 容器原生端口**，客户端连接串零改动；门户与 GitLab 因 fnOS 占用 80，例外统一用 8080。
+**nginx（portal）是唯一持有宿主端口的容器。** 发布 24 个端口 = 8080 共享入口（门户 + GitLab + 5 个原生服务）+ 8 个原生 HTTP 监听 + 15 条 stream 透明转发；其余 30 个服务 `ports:` 一律为空；宿主绑定地址由 profile 的 `PORT_BIND_IP` 控制（local 默认 `127.0.0.1`，sit 默认 `0.0.0.0`）。配置按容器拆分：HTTP vhost 在 `portal/conf/conf.d/<容器名>.conf`（每个有 HTTP 入口的容器一个，另有 `00-default-catchall.conf` 处理裸 IP 与共享端口兜底，`00-` 前缀不可去掉），TCP 在 `portal/conf/stream-conf.d/<容器名>.conf`（9 个文件覆盖 15 条 stream）。核心规则：**nginx 监听端口 = 容器原生端口**，客户端连接串零改动；门户与 GitLab 因 fnOS 占用 80，例外统一用 8080。
 
 **stream 上游在启动期静态解析服务名**，所以 portal 必须最后一批启动；不要提前单独拉起 nginx，也不要把它从批次里拆出来。
 

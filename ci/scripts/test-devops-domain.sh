@@ -41,5 +41,7 @@ grep -q 'ipv4_address: 172.18.1.5' "$INFRA" || fail "infra 的 kafka 应为 .1.5
 ! grep -q 'container_name: adminer' "$INFRA" || fail "infra 不应再有 adminer"
 grep -q 'ipv4_address: 172.18.5.1' "$APPS" || fail "apps 的 moontv 应为 .5.1"
 grep -q 'ipv4_address: 172.18.5.2' "$APPS" || fail "apps 的 iptv 应为 .5.2"
+grep -q 'ipv4_address: 172.18.5.3' "$APPS" || fail "apps 的 openmaic-postgres 应为 .5.3"
+grep -q 'ipv4_address: 172.18.5.4' "$APPS" || fail "apps 的 openmaic 应为 .5.4"
 
 printf 'devops domain tests: OK\n'

@@ -54,5 +54,7 @@ for dir in gitlab/config gitlab/logs gitlab/data; do
 done
 # elk 镜像内 ES 以 uid 991 运行，属主错会因 data-path 健康检查失败导致 Kibana 503（2026-11-22 sit 实测）。
 grep -q '"elk/data 991"' "$ROOT/startup.sh" || fail "DIR_SPECS 的 elk/data 必须是 991"
+grep -q '"openmaic/data 1001"' "$ROOT/startup.sh" || fail "DIR_SPECS 的 openmaic/data 必须是 1001"
+grep -q '"openmaic/postgres 999"' "$ROOT/startup.sh" || fail "DIR_SPECS 的 openmaic/postgres 必须是 999"
 
 printf 'compose-list tests: OK\n'

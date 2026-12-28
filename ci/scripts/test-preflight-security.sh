@@ -44,6 +44,8 @@ required_new_keys=(
   PHPLDAPADMIN_APP_KEY
   MOONTV_USERNAME
   MOONTV_PASSWORD
+  OPENMAIC_POSTGRES_PASSWORD
+  OPENMAIC_ACCESS_CODE
   KEYCLOAK_CLIENT_SECRET_GRAFANA
   KEYCLOAK_CLIENT_SECRET_GITLAB
   KEYCLOAK_CLIENT_SECRET_PORTAINER
@@ -72,7 +74,7 @@ empty_root="$tmp/empty-root"
 mkdir -p "$empty_root"
 
 weak_profile="$tmp/.env.sit"
-printf 'PORT_BIND_IP=0.0.0.0\nREDIS_PASSWORD=glseven_redis_2024\nMYSQL_ROOT_PASSWORD=root\n' > "$weak_profile"
+printf 'PORT_BIND_IP=0.0.0.0\nREDIS_PASSWORD=glseven_redis_2024\nMYSQL_ROOT_PASSWORD=root\nOPENMAIC_POSTGRES_PASSWORD=openmaic-dev\n' > "$weak_profile"
 
 weak_out="$(
   PROFILE_FILE="$weak_profile"
@@ -87,10 +89,12 @@ assert_contains "$weak_out" "PORT_BIND_IP" "all-interface bind must warn on PORT
 assert_contains "$weak_out" "24 个宿主端口" "all-interface bind warning must mention 24 host ports"
 assert_contains "$weak_out" "REDIS_PASSWORD" "weak REDIS_PASSWORD must warn"
 assert_contains "$weak_out" "MYSQL_ROOT_PASSWORD" "weak MYSQL_ROOT_PASSWORD must warn"
+assert_contains "$weak_out" "OPENMAIC_POSTGRES_PASSWORD" "weak OPENMAIC_POSTGRES_PASSWORD must warn"
 assert_contains "$weak_out" "WARN: REDIS_PASSWORD uses an insecure default value in $weak_profile" "weak warning must name key and profile"
 assert_contains "$weak_out" "WARN: MYSQL_ROOT_PASSWORD uses an insecure default value in $weak_profile" "weak warning must name key and profile"
 assert_not_contains "$weak_out" "glseven_redis_2024" "warning must not print REDIS_PASSWORD value"
 assert_not_contains "$weak_out" "=root" "warning must not print MYSQL_ROOT_PASSWORD value"
+assert_not_contains "$weak_out" "openmaic-dev" "warning must not print OPENMAIC_POSTGRES_PASSWORD value"
 
 if (
   PROFILE_FILE="$weak_profile"

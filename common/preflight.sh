@@ -67,6 +67,8 @@ PROFILE_REQUIRED_KEYS=(
   PHPLDAPADMIN_APP_KEY
   MOONTV_USERNAME
   MOONTV_PASSWORD
+  OPENMAIC_POSTGRES_PASSWORD
+  OPENMAIC_ACCESS_CODE
   KEYCLOAK_CLIENT_SECRET_GRAFANA
   KEYCLOAK_CLIENT_SECRET_GITLAB
   KEYCLOAK_CLIENT_SECRET_PORTAINER
@@ -196,6 +198,7 @@ warn_insecure_profile() {
     platform/env/mongo-express.env
     platform/env/gitlab.env
     apps/env/moontv.env
+    apps/env/openmaic.env
     observability/grafana/conf/config/grafana.ini
   )
   [ -n "$profile" ] && [ -f "$profile" ] || return 0
@@ -219,7 +222,8 @@ warn_insecure_profile() {
     "RABBITMQ_DEFAULT_PASS=admin" \
     "LDAP_ADMIN_PASSWORD=admin" \
     "NACOS_SERVICE_PASSWORD=nacos" \
-    "MOONTV_PASSWORD=admin"; do
+    "MOONTV_PASSWORD=admin" \
+    "OPENMAIC_POSTGRES_PASSWORD=openmaic-dev"; do
     key="${pair%%=*}"
     weak="${pair#*=}"
     if grep -qE "^[[:space:]]*(export[[:space:]]+)?${key}=${q}${weak}${q}([[:space:]]|\$)" "$profile"; then
