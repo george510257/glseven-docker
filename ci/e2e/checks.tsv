@@ -1,0 +1,97 @@
+# glseven 端到端检查矩阵（TAB 分隔，11 或 12 列；无备注的行省略尾部空列）
+# layer	name	type	target	port	arg	expect	body	profiles	modes	severity	note
+L1	mysql	container	mysql			healthy		all	host	fail
+L1	redis	container	redis			healthy		all	host	fail
+L1	mongo	container	mongo			healthy		all	host	fail
+L1	postgres	container	postgres			healthy		all	host	fail
+L1	mongo-express	container	mongo-express			healthy		all	host	fail
+L1	adminer	container	adminer			healthy		all	host	fail
+L1	rabbitmq	container	rabbitmq			healthy		all	host	fail
+L1	kafka	container	kafka			healthy		all	host	fail
+L1	prometheus	container	prometheus			healthy		all	host	fail
+L1	grafana	container	grafana			healthy		all	host	fail
+L1	elk	container	elk			healthy		all	host	fail	Apple Silicon 由运行期规则 SKIP
+L1	filebeat	container	filebeat			healthy		all	host	fail	Apple Silicon 由运行期规则 SKIP
+L1	node-exporter	container	node-exporter			running		all	host	fail	无健康检查
+L1	cadvisor	container	cadvisor			running		all	host	fail	无健康检查
+L1	mysqld-exporter	container	mysqld-exporter			running		all	host	fail	无健康检查
+L1	redis-exporter	container	redis-exporter			running		all	host	fail	无健康检查
+L1	mongodb-exporter	container	mongodb-exporter			running		all	host	fail	无健康检查
+L1	blackbox-exporter	container	blackbox-exporter			running		all	host	fail	无健康检查
+L1	openldap	container	openldap			healthy		all	host	fail
+L1	php-ldap-admin	container	php-ldap-admin			healthy		all	host	fail
+L1	keycloak	container	keycloak			healthy		all	host	fail
+L1	nacos	container	nacos			healthy		all	host	fail
+L1	xxl-job-admin	container	xxl-job-admin			healthy		all	host	fail
+L1	nexus3	container	nexus3			healthy		all	host	fail
+L1	portainer	container	portainer			running		all	host	fail	无健康检查
+L1	moontv	container	moontv			healthy		all	host	fail
+L1	openmaic	container	openmaic			healthy		all	host	fail
+L1	iptv	container	iptv			healthy		all	host	fail
+L1	gitlab	container	gitlab			healthy		sit	host	fail
+L1	gitlab-runner	container	gitlab-runner			running		sit	host	fail	无健康检查
+L1	nginx	container	nginx			healthy		all	host	fail
+L1	nginx-config	exec	nginx		nginx -t	test is successful		all	host	fail
+L2	portal	http	portal.glseven.local	8080	/	200		all	both	fail
+L2	adminer	http	adminer.glseven.local	8080	/	200		all	both	fail
+L2	php-ldap-admin	http	php-ldap-admin.glseven.local	8080	/	302		all	both	fail
+L2	keycloak	http	keycloak.glseven.local	8080	/	302		all	both	fail
+L2	nacos	http	nacos.glseven.local	8080	/	302		all	both	fail
+L2	nacos-readiness	http	nacos.glseven.local	8080	/v3/console/health/readiness	200		all	both	fail
+L2	xxl-job-admin	http	xxl-job-admin.glseven.local	8080	/xxl-job-admin/	302		all	both	fail
+L2	gitlab-readiness	http	gitlab.glseven.local	8080	/-/readiness	200		sit	both	fail
+L2	mongo-express	http	mongo-express.glseven.local	8081	/	401		all	both	fail
+L2	nexus3	http	nexus3.glseven.local	8081	/service/rest/v1/status	200		all	both	fail
+L2	nexus-registry-5000	http	nexus3.glseven.local	5000	/v2/	401		all	both	fail	匿名 token 流程起点
+L2	nexus-registry-5001	http	nexus3.glseven.local	5001	/v2/	401		all	both	fail	匿名 token 流程起点
+L2	nexus-npm-proxy	http	nexus3.glseven.local	8081	/repository/npm-proxy/-/ping	200		all	both	fail
+L2	nexus-pypi-proxy	http	nexus3.glseven.local	8081	/repository/pypi-proxy/simple/	200		all	both	fail
+L2	grafana	http	grafana.glseven.local	3000	/api/health	200	"database": *"ok"	all	both	fail
+L2	moontv	http	moontv.glseven.local	3000	/	307		all	both	fail
+L2	openmaic	http	openmaic.glseven.local	3000	/	200		all	both	fail
+L2	portainer	http	portainer.glseven.local	9000	/	200		all	both	fail
+L2	prometheus	http	prometheus.glseven.local	9090	/-/ready	200		all	both	fail
+L2	kibana	http	elk.glseven.local	5601	/api/status	200	"level":"available"	all	both	fail
+L2	elasticsearch	http	elk.glseven.local	9200	/_cluster/health	200	yellow|green	all	both	fail
+L2	rabbitmq	http	rabbitmq.glseven.local	15672	/	200		all	both	fail
+L2	iptv	http	iptv.glseven.local	1905	/admin	200		all	both	fail
+L2	keycloak-discovery	http	keycloak.glseven.local	8080	/realms/glseven/.well-known/openid-configuration	200	"issuer":"http://keycloak.glseven.local:8080/realms/glseven"	all	both	fail
+L2	bare-8080	http	_	8080	/	302		all	both	fail	裸 IP 302 到门户
+L2	bare-8081	http	_	8081	/	302		all	both	fail	裸 IP 302 到门户
+L2	bare-3000	http	_	3000	/	302		all	both	fail	裸 IP 302 到门户
+L2	root-domain	http	glseven.local	8080	/	301		all	both	fail	根域 301 到门户
+L3	redis-ping	exec	redis		redis-cli ping	NOAUTH Authentication required		all	host	fail
+L3	mysql-alive	exec	mysql		mysqladmin -uroot ping	Access denied		all	host	fail
+L3	postgres-ready	exec	postgres		pg_isready -U postgres -d postgres	accepting connections		all	host	fail
+L3	mongo-ping	exec	mongo		mongosh --quiet --eval "db.runCommand({ping:1}).ok"	^1$		all	host	fail
+L3	rabbit-ping	exec	rabbitmq		rabbitmq-diagnostics -q ping	Ping succeeded		all	host	fail
+L3	kafka-topics	exec	kafka		/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list	__consumer_offsets		all	host	fail
+L3	ldap-rootdse	exec	openldap		ldapsearch -x -H ldap://localhost -s base -b ""	LDAPv3		all	host	fail
+L3	ldap-bind	exec	openldap		ldapwhoami -x -H ldap://localhost -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_ADMIN_PASSWORD"	dn:cn=admin,dc=glseven,dc=com		all	host	fail	密码由运行器注入
+L3	runner-verify	exec	gitlab-runner		gitlab-runner verify	is valid		sit	host	fail
+L3	tcp-mysql	tcp		3306		open		all	both	fail
+L3	tcp-postgres	tcp		5433		open		all	both	fail
+L3	tcp-redis	tcp		6379		open		all	both	fail
+L3	tcp-mongo	tcp		27017		open		all	both	fail
+L3	tcp-amqp	tcp		5673		open		all	host	fail
+L3	tcp-amqp-external	tcp		5673		open		all	external	warn	宿主防火墙未放行，仅外部模式告警
+L3	tcp-mqtt	tcp		1883		open		all	both	fail
+L3	tcp-mqtt-ws	tcp		15675		open		all	both	fail
+L3	tcp-kafka-9092	tcp		9092		open		all	both	fail	存量兼容透传
+L3	tcp-kafka-29092	tcp		29092		open		all	both	fail
+L3	tcp-ldap	tcp		389		open		all	both	fail
+L3	tcp-ldaps	tcp		636		open		all	both	fail
+L3	tcp-nacos	tcp		8848		open		all	both	fail
+L3	tcp-nacos-grpc	tcp		9848		open		all	both	fail
+L3	tcp-registry-5000	tcp		5000		open		all	both	fail
+L3	tcp-registry-5001	tcp		5001		open		all	both	fail
+L3	tcp-gitlab-ssh	tcp		2222		open		sit	both	fail
+L4	prometheus-targets	http	prometheus.glseven.local	9090	/api/v1/targets?state=active	200	!"health":"down"	all	both	fail	没有 down target
+L4	kibana-index	http	elk.glseven.local	9200	/_cat/indices/filebeat-*?h=index	200	filebeat-	all	both	fail	日志索引存在
+L5	mem-elk	mem	elk			4400		all	host	fail	调参后预算
+L5	mem-gitlab	mem	gitlab			3000		sit	host	fail	调参后预算
+L5	mem-nacos	mem	nacos			1200		all	host	fail	调参后预算
+L5	mem-nexus	mem	nexus3			1000		all	host	fail	调参后预算
+L5	mem-keycloak	mem	keycloak			900		all	host	fail	调参后预算
+L5	mem-prometheus	mem	prometheus			900		all	host	fail	调参后预算
+L5	mem-total	mem				14000		all	host	fail	31 个 glseven 容器之和
