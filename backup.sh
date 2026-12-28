@@ -7,7 +7,7 @@ usage() {
   cat <<'EOF'
 Usage: bash backup.sh [--profile local|sit]
 
-Back up MySQL (all databases), MongoDB (archive), and GitLab config (if present)
+Back up MySQL (all databases), PostgreSQL (all databases), MongoDB (archive), and GitLab config (if present)
 to ${BACKUP_DIR:-$DOCKER_VOLUME/backup}/<timestamp>/ and keep the newest
 ${KEEP_BACKUPS:-7} backups.
 EOF
@@ -89,8 +89,10 @@ main() {
   echo "Backing up to $dest (profile: $PROFILE)"
 
   docker exec mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --all-databases --single-transaction --routines --events' > "$partial/mysql.sql"
+  docker exec postgres pg_dumpall -U postgres > "$partial/postgres.sql"
   docker exec mongo sh -c 'mongodump --archive --gzip --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin' > "$partial/mongo.archive.gz"
   [ -s "$partial/mysql.sql" ] || { echo "Error: mysql dump is empty" >&2; exit 1; }
+  [ -s "$partial/postgres.sql" ] || { echo "Error: postgres dump is empty" >&2; exit 1; }
   [ -s "$partial/mongo.archive.gz" ] || { echo "Error: mongo dump is empty" >&2; exit 1; }
   if [ -d "$DOCKER_VOLUME/gitlab/config" ]; then
     tar -czf "$partial/gitlab-config.tar.gz" -C "$DOCKER_VOLUME/gitlab" config

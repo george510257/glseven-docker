@@ -32,7 +32,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$SCRIPT_DIR" || exit 0
 
 # 纯协议服务：无 HTTP 界面，不需要 conf.d 与门户卡片（走 stream 或仅容器网络内）。
-PROTOCOL_ONLY="mysql redis mongo rabbitmq kafka openldap filebeat"
+PROTOCOL_ONLY="mysql redis mongo rabbitmq kafka openldap filebeat postgres"
 # 有意无门户卡片但确有 HTTP 入口的服务（在 conf.d 里，只是没放导航）。
 NO_CARD_OK="elk"
 # 门户自身：对外二级域名为 portal.glseven.local，容器名/hostname 仍为 nginx。
@@ -42,7 +42,7 @@ PORTAL_SUBDOMAIN="portal"
 # 内部服务：只在容器网络内提供服务，宿主侧完全不暴露（nginx 里有意不出现），
 # 因此三类检查一并豁免。与 PROTOCOL_ONLY 的区别：后者有 stream 转发到宿主，本类没有。
 # filebeat=日志生产者，无用户界面；keycloak 的 9000 管理端口同理（见 README「仅容器网络内」）。
-INTERNAL_ONLY="filebeat gitlab-runner node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporter blackbox-exporter openmaic-postgres"
+INTERNAL_ONLY="filebeat gitlab-runner node-exporter cadvisor mysqld-exporter redis-exporter mongodb-exporter blackbox-exporter"
 
 is_in() { local n="$1" list="$2"; [[ " $list " == *" $n "* ]]; }
 

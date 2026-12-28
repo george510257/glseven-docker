@@ -11,6 +11,8 @@ out="$(bash "$ROOT/backup.sh" --help 2>&1)" || fail "backup.sh --help 必须退�
 source "$ROOT/backup.sh"
 
 grep -Fq 'cd "$SCRIPT_DIR"' "$ROOT/backup.sh" || fail "backup.sh 应在解析 DOCKER_VOLUME 前 cd 到 SCRIPT_DIR"
+grep -Fq 'docker exec postgres pg_dumpall -U postgres > "$partial/postgres.sql"' "$ROOT/backup.sh" || fail "backup.sh 应备份 postgres 到 postgres.sql"
+grep -Fq 'postgres dump is empty' "$ROOT/backup.sh" || fail "backup.sh 应校验 postgres dump 非空"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/glseven-backup-tests.XXXXXX")"
 trap 'rm -rf "$tmp"; rm -f "$ROOT/.env.backup-test-$$"' EXIT

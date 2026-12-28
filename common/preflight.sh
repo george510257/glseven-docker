@@ -52,6 +52,7 @@ PROFILE_REQUIRED_KEYS=(
   MYSQL_NACOS_PASSWORD
   MYSQL_KEYCLOAK_PASSWORD
   MYSQL_EXPORTER_PASSWORD
+  POSTGRES_ROOT_PASSWORD
   MONGO_ROOT_USERNAME
   MONGO_ROOT_PASSWORD
   MONGO_EXPRESS_USERNAME
@@ -189,6 +190,7 @@ warn_insecure_profile() {
   local ldap_hash_pattern='^[[:space:]]*userPassword:[[:space:]]*\{(SSHA|SSHA256|SSHA512|SHA|SHA256|SHA512|MD5|SMD5|ARGON2|PBKDF2|PBKDF2-SHA256|PBKDF2-SHA512|CRYPT)\}[A-Za-z0-9+/=._-]+[[:space:]]*$'
   local -a tracked_files=(
     infra/env/mysql.env
+    infra/env/postgres.env
     infra/env/mongo.env
     infra/env/rabbitmq.env
     security/env/openldap.env
@@ -204,7 +206,7 @@ warn_insecure_profile() {
   [ -n "$profile" ] && [ -f "$profile" ] || return 0
 
   if grep -qE "^[[:space:]]*(export[[:space:]]+)?PORT_BIND_IP=${q}(0\\.0\\.0\\.0|::)${q}([[:space:]]|\$)" "$profile"; then
-    echo "WARN: PORT_BIND_IP 绑定全部网卡，portal 将向所有网卡发布 24 个宿主端口；建议宿主防火墙限制或改 127.0.0.1"
+    echo "WARN: PORT_BIND_IP 绑定全部网卡，portal 将向所有网卡发布 25 个宿主端口；建议宿主防火墙限制或改 127.0.0.1"
     warnings=$((warnings + 1))
   fi
 
@@ -217,6 +219,7 @@ warn_insecure_profile() {
     "MYSQL_NACOS_PASSWORD=nacos" \
     "MYSQL_KEYCLOAK_PASSWORD=keycloak" \
     "MYSQL_EXPORTER_PASSWORD=exporter" \
+    "POSTGRES_ROOT_PASSWORD=postgres" \
     "MONGO_ROOT_PASSWORD=root" \
     "MONGO_EXPRESS_PASSWORD=admin" \
     "RABBITMQ_DEFAULT_PASS=admin" \

@@ -21,7 +21,7 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/glseven-credential-config-tests.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
 # ---- env 文件不含明文凭据，WARNING 指向 profile ----
-for rel in infra/env/mysql.env infra/env/mongo.env infra/env/rabbitmq.env; do
+for rel in infra/env/mysql.env infra/env/postgres.env infra/env/mongo.env infra/env/rabbitmq.env; do
   [ -f "$ROOT/$rel" ] || fail "missing $rel"
   if grep -qE '^[[:space:]]*(export[[:space:]]+)?[A-Za-z0-9_]*(PASSWORD|PASS)[A-Za-z0-9_]*=[[:space:]]*[^[:space:]]' "$ROOT/$rel"; then
     fail "$rel must not contain plaintext credentials"
@@ -381,6 +381,26 @@ assert_contains "$apps_compose" 'USERNAME: ${MOONTV_USERNAME:?' \
 assert_contains "$apps_compose" 'PASSWORD: ${MOONTV_PASSWORD:?' \
   "moontv must inject PASSWORD from profile"
 
+# ---- infra：共享 postgres 凭据收口 ----
+postgres_env="$ROOT/infra/env/postgres.env"
+[ -f "$postgres_env" ] || fail "missing infra/env/postgres.env"
+for key in POSTGRES_ROOT_PASSWORD OPENMAIC_POSTGRES_PASSWORD; do
+  no_plaintext_env_key infra/env/postgres.env "$key"
+done
+grep -qE '^# WARNING.*profile' "$postgres_env" || fail "infra/env/postgres.env WARNING must point to profile"
+postgres_init="$ROOT/infra/postgres/docker-entrypoint-initdb.d/10-create-users.sh"
+[ -f "$postgres_init" ] || fail "missing postgres 10-create-users.sh"
+[ -x "$postgres_init" ] || fail "postgres 10-create-users.sh must be executable"
+assert_contains "$(cat "$postgres_init")" "CREATE ROLE openmaic LOGIN PASSWORD :'role_pw';" \
+  "postgres init must create openmaic role via psql variable"
+assert_contains "$(cat "$postgres_init")" "CREATE DATABASE openmaic OWNER openmaic;" \
+  "postgres init must create openmaic database"
+infra_compose="$(cat "$ROOT/infra/docker-compose.yml")"
+assert_contains "$infra_compose" 'POSTGRES_PASSWORD: ${POSTGRES_ROOT_PASSWORD:?' \
+  "postgres must inject POSTGRES_PASSWORD from POSTGRES_ROOT_PASSWORD"
+assert_contains "$infra_compose" 'OPENMAIC_POSTGRES_PASSWORD: ${OPENMAIC_POSTGRES_PASSWORD:?' \
+  "postgres must inject OPENMAIC_POSTGRES_PASSWORD for initdb script"
+
 # ---- apps：openmaic 凭据收口 ----
 [ -f "$ROOT/apps/env/openmaic.env" ] || fail "missing apps/env/openmaic.env"
 for key in OPENMAIC_POSTGRES_PASSWORD OPENMAIC_ACCESS_CODE; do
@@ -390,10 +410,11 @@ assert_contains "$(cat "$ROOT/apps/env/openmaic.env")" 'OWNER_SINGLE_USER=true' 
   "apps/env/openmaic.env must keep non-secret config"
 assert_contains "$apps_compose" 'DATABASE_URL: "postgres://openmaic:${OPENMAIC_POSTGRES_PASSWORD:?' \
   "openmaic must inject DATABASE_URL from profile"
+assert_contains "$apps_compose" '@postgres:5432/openmaic"' \
+  "openmaic must use shared postgres service"
+! printf '%s' "$apps_compose" | grep -q 'openmaic-postgres' || fail "apps compose must not define openmaic-postgres"
 assert_contains "$apps_compose" 'ACCESS_CODE: ${OPENMAIC_ACCESS_CODE:?' \
   "openmaic must inject ACCESS_CODE from profile"
-assert_contains "$apps_compose" 'POSTGRES_PASSWORD: ${OPENMAIC_POSTGRES_PASSWORD:?' \
-  "openmaic-postgres must inject POSTGRES_PASSWORD from profile"
 
 # ---- skills / .omc：凭据位置约定 ----
 env_skill="$(cat "$ROOT/skills/glseven-env/SKILL.md")"

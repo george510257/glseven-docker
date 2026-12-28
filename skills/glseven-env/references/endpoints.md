@@ -7,6 +7,7 @@
 | 服务 | 宿主入口 | 容器网络入口 | 凭据/配置位置 | 备注 |
 |---|---|---|---|---|
 | MySQL | `mysql.glseven.local:3306`（或 `<host>:3306`） | `mysql:3306` | 根 `.env.<profile>` 的 `MYSQL_ROOT_PASSWORD` / `MYSQL_XXL_PASSWORD` 等 | 库/用户需先创建 |
+| PostgreSQL | `postgres.glseven.local:5432`（或 `<host>:5432`） | `postgres:5432` | 根 `.env.<profile>` 的 `POSTGRES_ROOT_PASSWORD`（openmaic 库角色口令 `OPENMAIC_POSTGRES_PASSWORD`） | 共享，openmaic 用 openmaic 库；凭据只在 gitignored profile |
 | Redis | `redis.glseven.local:6379`（或 `<host>:6379`） | `redis:6379` | 根 `.env.<profile>` 的 `REDIS_PASSWORD` | 已启用 `requirepass` |
 | MongoDB | `mongo.glseven.local:27017` | `mongo:27017` | 根 `.env.<profile>` 的 `MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD`（`MONGO_EXPRESS_*`） | 已启用 `--auth` |
 | RabbitMQ | AMQP 宿主 `5673`、管理 UI `15672` | `rabbitmq:5672` | 根 `.env.<profile>` 的 `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS` | 宿主 5673 避开 NAS；容器内仍是 5672 |

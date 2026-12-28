@@ -128,3 +128,27 @@ services:
         ipv4_address: 172.18.1.5
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+
+  postgres:
+    extends: *healthy
+    image: postgres:19.0
+    container_name: postgres
+    hostname: postgres
+    env_file:
+      - env/postgres.env
+    environment:
+      # 凭据来自 gitignored profile；:? 在缺失/为空时让启动直接失败。
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ROOT_PASSWORD:?POSTGRES_ROOT_PASSWORD is required (set it in the active profile)}
+      # 供 initdb 脚本创建 openmaic 角色用，注入方式同 mysql 的 MYSQL_XXL_PASSWORD 等。
+      OPENMAIC_POSTGRES_PASSWORD: ${OPENMAIC_POSTGRES_PASSWORD:?OPENMAIC_POSTGRES_PASSWORD is required (set it in the active profile)}
+    volumes:
+      # postgres 18+ 官方镜像改为 PGDATA=/var/lib/postgresql/<major>/docker，VOLUME 为 /var/lib/postgresql。
+      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/postgres/data:/var/lib/postgresql
+      - ./postgres/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
+    networks:
+      glseven:
+        ipv4_address: 172.18.1.6
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]

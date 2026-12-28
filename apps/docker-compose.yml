@@ -58,25 +58,6 @@ services:
       retries: 3
       start_period: 30s
 
-  openmaic-postgres:
-    extends: *healthy
-    image: postgres:16
-    container_name: openmaic-postgres
-    hostname: openmaic-postgres
-    # postgres:16 镜像以 uid 999 运行；数据目录属主由 startup.sh 的 DIR_SPECS 授权（openmaic/postgres 999）。
-    environment:
-      POSTGRES_DB: openmaic
-      POSTGRES_USER: openmaic
-      # 口令只用字母和数字（上游 DATABASE_URL 未做百分号编码）；来自 gitignored profile。
-      POSTGRES_PASSWORD: ${OPENMAIC_POSTGRES_PASSWORD:?OPENMAIC_POSTGRES_PASSWORD is required (set it in the active profile)}
-    volumes:
-      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/openmaic/postgres:/var/lib/postgresql/data
-    networks:
-      glseven:
-        ipv4_address: 172.18.5.3
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U openmaic -d openmaic"]
-
   openmaic:
     extends: *healthy
     # 上游无官方预构建镜像：首次启动会从 GitHub 拉取 v1.7.1 源码构建（耗时数分钟，需宿主能访问 GitHub）。
@@ -96,16 +77,15 @@ services:
       - env/openmaic.env
     environment:
       # 凭据来自 gitignored profile；:? 在缺失/为空时让启动直接失败。
-      DATABASE_URL: "postgres://openmaic:${OPENMAIC_POSTGRES_PASSWORD:?OPENMAIC_POSTGRES_PASSWORD is required (set it in the active profile)}@openmaic-postgres:5432/openmaic"
+      # 口令只用字母和数字（上游 DATABASE_URL 未做百分号编码）。
+      DATABASE_URL: "postgres://openmaic:${OPENMAIC_POSTGRES_PASSWORD:?OPENMAIC_POSTGRES_PASSWORD is required (set it in the active profile)}@postgres:5432/openmaic"
       ACCESS_CODE: ${OPENMAIC_ACCESS_CODE:?OPENMAIC_ACCESS_CODE is required (set it in the active profile)}
     volumes:
       - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/openmaic/data:/app/data
+    # postgres 在 infra 域：跨 compose project 不写 depends_on，由 BASE 先于 DEFERRED 启动时序 + openmaic 自身健康检查兜底。
     networks:
       glseven:
-        ipv4_address: 172.18.5.4
-    depends_on:
-      openmaic-postgres:
-        condition: service_healthy
+        ipv4_address: 172.18.5.3
     healthcheck:
       # 运行镜像是 node:22-alpine（v1.7.1 上游 Dockerfile，uid 1001），用 node 自带 fetch 探测。
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

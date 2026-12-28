@@ -9,6 +9,7 @@ check_mount() {
 }
 
 check_mount infra/docker-compose.yml './mysql/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro'
+check_mount infra/docker-compose.yml './postgres/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro'
 check_mount infra/docker-compose.yml './rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro'
 check_mount observability/docker-compose.yml './prometheus/conf/prometheus.yml:/etc/prometheus/prometheus.yml:ro'
 check_mount observability/docker-compose.yml './grafana/conf/provisioning:/etc/grafana/provisioning:ro'

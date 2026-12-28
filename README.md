@@ -12,8 +12,8 @@ cp .env.local.example .env.local
 # sit：cp .env.sit.example .env.sit，并按机器修改 DOCKER_VOLUME / KAFKA_EXTERNAL_HOST
 
 # 2. 域名：*.glseven.local 由通配 DNS 指向测试服务器（31.100），常规使用无需 /etc/hosts；
-#    以下 hosts 行含 22 个主机名（服务二级域名 = 容器名，门户为 portal，零别名），作为离线/本地 profile 兜底，可选执行。
-echo '127.0.0.1 portal.glseven.local gitlab.glseven.local mysql.glseven.local redis.glseven.local mongo.glseven.local mongo-express.glseven.local adminer.glseven.local rabbitmq.glseven.local kafka.glseven.local prometheus.glseven.local grafana.glseven.local elk.glseven.local openldap.glseven.local php-ldap-admin.glseven.local keycloak.glseven.local nacos.glseven.local xxl-job-admin.glseven.local nexus3.glseven.local portainer.glseven.local moontv.glseven.local openmaic.glseven.local iptv.glseven.local' | sudo tee -a /etc/hosts
+#    以下 hosts 行含 23 个主机名（服务二级域名 = 容器名，门户为 portal，零别名），作为离线/本地 profile 兜底，可选执行。
+echo '127.0.0.1 portal.glseven.local gitlab.glseven.local mysql.glseven.local postgres.glseven.local redis.glseven.local mongo.glseven.local mongo-express.glseven.local adminer.glseven.local rabbitmq.glseven.local kafka.glseven.local prometheus.glseven.local grafana.glseven.local elk.glseven.local openldap.glseven.local php-ldap-admin.glseven.local keycloak.glseven.local nacos.glseven.local xxl-job-admin.glseven.local nexus3.glseven.local portainer.glseven.local moontv.glseven.local openmaic.glseven.local iptv.glseven.local' | sudo tee -a /etc/hosts
 
 # 3. 启动：--profile 选择档案；首次必须显式指定，之后可省略（沿用 .glseven-profile）
 bash startup.sh --profile local
@@ -38,11 +38,11 @@ bash shutdown.sh
 
 | 域（包） | 服务（容器内固定 IP 末位） | IP 段 | 启动批次 |
 |---|---|---|---|
-| infra | mysql .1、redis .2、mongo .3、rabbitmq .4、kafka .5 | 172.18.1.x | BASE |
+| infra | mysql .1、redis .2、mongo .3、rabbitmq .4、kafka .5、postgres .6 | 172.18.1.x | BASE |
 | observability | prometheus .1、grafana .2、elk .3、filebeat .4、node-exporter .5、cadvisor .6、mysqld-exporter .7、redis-exporter .8、mongodb-exporter .9、blackbox-exporter .10 | 172.18.2.x | BASE |
 | security | openldap .1、php-ldap-admin .2、keycloak .3 | 172.18.3.x | DEFERRED |
 | platform | nacos .1、xxl-job-admin .2、nexus3 .3、portainer .4、adminer .5、mongo-express .6、gitlab .7、gitlab-runner .8（后两个仅 sit） | 172.18.4.x | DEFERRED |
-| apps | moontv .1、iptv .2、openmaic-postgres .3、openmaic .4 | 172.18.5.x | DEFERRED |
+| apps | moontv .1、iptv .2、openmaic .3 | 172.18.5.x | DEFERRED |
 | portal | nginx .1 | 172.18.6.x | PORTAL |
 
 每个域一个目录：compose 为 `<域>/docker-compose.yml`，该域服务 env 在 `<域>/env/`，配置目录与 compose 同包。
@@ -71,12 +71,13 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 
 ## 服务访问入口
 
-**nginx（portal）是唯一持有宿主端口的容器**（24 个端口：8080 共享入口（门户 + GitLab + 5 个原生服务）+ 8 个原生 http 监听 + 15 条 stream），其余 30 个服务零宿主端口；门户端口按档案绑定：local 默认只监听 `127.0.0.1`，sit 默认监听 `0.0.0.0`，由 `PORT_BIND_IP` 覆盖。门户二级域名固定为 `portal.glseven.local`（容器名仍为 `nginx`），其余服务二级域名 = 容器名，URL 端口 = 容器原生端口（门户与 GitLab 因 fnOS 占用 80 改用 8080），需先完成 /etc/hosts 初始化。IP 直连共享端口（3000/8080/8081）由 default_server 统一 302 到门户；根域 `glseven.local:8080` 仅作兼容跳转。
+**nginx（portal）是唯一持有宿主端口的容器**（25 个端口：8080 共享入口（门户 + GitLab + 5 个原生服务）+ 8 个原生 http 监听 + 16 条 stream），其余 30 个服务零宿主端口；门户端口按档案绑定：local 默认只监听 `127.0.0.1`，sit 默认监听 `0.0.0.0`，由 `PORT_BIND_IP` 覆盖。门户二级域名固定为 `portal.glseven.local`（容器名仍为 `nginx`），其余服务二级域名 = 容器名，URL 端口 = 容器原生端口（门户与 GitLab 因 fnOS 占用 80 改用 8080），需先完成 /etc/hosts 初始化。IP 直连共享端口（3000/8080/8081）由 default_server 统一 302 到门户；根域 `glseven.local:8080` 仅作兼容跳转。
 
 | 服务 | 入口 | 说明 |
 |---|---|---|
 | 导航门户 | http://portal.glseven.local:8080 | 全部入口聚合（nginx 静态页） |
 | Adminer | http://adminer.glseven.local:8080 | MySQL 管理 |
+| PostgreSQL | postgres.glseven.local:5432 | 共享 PostgreSQL（openmaic 库由 initdb 脚本创建；宿主经 nginx stream 直连） |
 | mongo-express | http://mongo-express.glseven.local:8081 | MongoDB 管理（登录凭据为 profile 的 `MONGO_EXPRESS_USERNAME` / `MONGO_EXPRESS_PASSWORD`） |
 | RabbitMQ 管理 | http://rabbitmq.glseven.local:15672 | AMQP/MQTT 走下方协议端口 |
 | phpLDAPadmin | http://php-ldap-admin.glseven.local:8080 | LDAP 管理（USER ID：`admin`；完整 DN `cn=admin,dc=glseven,dc=com` 等效） |
@@ -94,7 +95,7 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 | iPTV | http://iptv.glseven.local:1905/admin | IPTV 直播源管理后台（M3U /interface.m3u） |
 
 全部端点统一为「域名 + 容器原生端口」。纯 TCP 协议端口由 nginx stream 透明转发（**端口号 = 原生默认**，也可用域名形式如 `mysql.glseven.local:3306`）：
-mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、ldap 389/636、nacos 8848/9848、registry 5000/5001（5000 Docker Hosted，5001 Docker Hub 代理）。
+mysql 3306、postgres 5432、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、ldap 389/636、nacos 8848/9848、registry 5000/5001（5000 Docker Hosted，5001 Docker Hub 代理）。
 
 仅容器网络内（未代理）：keycloak 管理端口 9000、filebeat 指标 5066、exporter 端口 9100 / 8080 / 9104 / 9121 / 9216 / 9115（node / cAdvisor / MySQL / Redis / Mongo / blackbox）；filebeat 与 exporter 均仅容器网络内，无用户界面，三类同步点检查中整体豁免。kafka PLAINTEXT 9092 虽经 stream 透传宿主，但 advertised 裸名 `kafka:9092` 宿主不可解析，协议层对宿主不可用，Kafka 客户端一律走 29092（见下方「Kafka 双 listener」）。
 
@@ -140,8 +141,9 @@ mysql 3306、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 r
 
 - 上游 `THU-MAIC/OpenMAIC` v1.7.1 无官方预构建镜像，`apps/docker-compose.yml` 以 `build.context: https://github.com/THU-MAIC/OpenMAIC.git#v1.7.1` 从源码构建并保存为 `openmaic:1.7.1`；首次启动需宿主能访问 GitHub，构建耗时数分钟。
 - 构建加速：`args` 设 `DEBIAN_MIRROR` / `ALPINE_MIRROR`（均为 `mirrors.tuna.tsinghua.edu.cn`；v1.7.1 Dockerfile 基于 `node:22-alpine`，实际读取 `ALPINE_MIRROR`）与 `NPM_REGISTRY=https://registry.npmmirror.com`。
-- 内置 `openmaic-postgres`（postgres:16，数据卷 `$DOCKER_VOLUME/openmaic/postgres`，uid 999）与 `openmaic`（uid 1001，数据卷 `$DOCKER_VOLUME/openmaic/data` 对应 `/app/data`）；模型/LLM Key 在 UI 里配置，不需要预置。未引入上游可选的 runtime / video-export profile。
+- 使用共享 `postgres`（infra 域 `postgres:19.0`，数据卷 `$DOCKER_VOLUME/postgres/data`，uid 999）：空数据卷首启时由 `infra/postgres/docker-entrypoint-initdb.d/10-create-users.sh` 创建 `openmaic` 角色与 `openmaic` 库；`openmaic`（uid 1001，数据卷 `$DOCKER_VOLUME/openmaic/data` 对应 `/app/data`）经 `DATABASE_URL=postgres://openmaic:...@postgres:5432/openmaic` 连接。模型/LLM Key 在 UI 里配置，不需要预置。未引入上游可选的 runtime / video-export profile。
 - 经门户对外发布时必须设置长随机 `OPENMAIC_ACCESS_CODE`；`OPENMAIC_POSTGRES_PASSWORD` 只用字母和数字（上游 `DATABASE_URL` 未做 URL 编码）。
+- PostgreSQL（共享）：宿主经 nginx stream 用 `postgres.glseven.local:5432` 或 `psql -h postgres.glseven.local -p 5432 -U postgres -d postgres` 连接（超级用户口令为 profile 的 `POSTGRES_ROOT_PASSWORD`）；容器网络内直连 `postgres:5432`。openmaic 角色口令取 `OPENMAIC_POSTGRES_PASSWORD`，`psql "postgres://openmaic:<OPENMAIC_POSTGRES_PASSWORD>@postgres.glseven.local:5432/openmaic"`。
 
 ### ELK + filebeat 日志闭环
 
@@ -230,6 +232,7 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 | MySQL `nacos` 用户 | `MYSQL_NACOS_PASSWORD` | mysql 注入 + `10-create-users.sh`；`platform/docker-compose.yml` 以 `MYSQL_SERVICE_PASSWORD` 注入 nacos |
 | MySQL `keycloak` 用户 | `MYSQL_KEYCLOAK_PASSWORD` | mysql 注入 + `10-create-users.sh`；`security/docker-compose.yml` 以 `KC_DB_PASSWORD` 注入 keycloak |
 | MySQL `exporter` 用户 | `MYSQL_EXPORTER_PASSWORD` | mysql 注入 + `10-create-users.sh`；渲染到 `$DOCKER_VOLUME/runtime/mysqld-exporter/my.cnf`（模板 `observability/mysqld-exporter/conf/my.cnf.tmpl`） |
+| PostgreSQL 超级用户 | `POSTGRES_ROOT_PASSWORD` | `infra/docker-compose.yml` 注入 postgres（`POSTGRES_PASSWORD`，用户 `postgres`）；空卷首启由 `infra/postgres/docker-entrypoint-initdb.d/10-create-users.sh` 建 `openmaic` 角色与库 |
 | Redis | `REDIS_PASSWORD` | `infra/docker-compose.yml` redis（`--requirepass` / `REDISCLI_AUTH`）；`observability/docker-compose.yml` redis-exporter；`apps/docker-compose.yml` moontv（改后重建 redis 与 moontv） |
 | Mongo root | `MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD` | `infra/docker-compose.yml` 注入 mongo；`observability/docker-compose.yml` mongodb-exporter；`platform/docker-compose.yml` mongo-express 管理员连接 |
 | Mongo Express 登录 | `MONGO_EXPRESS_USERNAME` / `MONGO_EXPRESS_PASSWORD` | `platform/docker-compose.yml` 以 `ME_CONFIG_BASICAUTH_*` 注入 mongo-express |
@@ -244,7 +247,7 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 | LDAP bind（`cn=admin`） | `LDAP_ADMIN_PASSWORD` / `LDAP_ADMIN_PASSWORD_HASH` | `LDAP_ADMIN_PASSWORD`：phpLDAPadmin 注入 + 渲染到 `$DOCKER_VOLUME/runtime/rabbitmq/10-ldap.conf` + 渲染到 runtime realm `bindCredential`；`LDAP_ADMIN_PASSWORD_HASH`（`slappasswd -s` 生成）：注入 OpenLDAP rootDN（仅空卷首启生效） |
 | phpLDAPadmin APP_KEY | `PHPLDAPADMIN_APP_KEY` | `security/docker-compose.yml` 注入 php-ldap-admin |
 | MoonTV 管理员 | `MOONTV_USERNAME` / `MOONTV_PASSWORD` | `apps/docker-compose.yml` 注入 moontv |
-| OpenMAIC PostgreSQL | `OPENMAIC_POSTGRES_PASSWORD` | `apps/docker-compose.yml` 注入 openmaic-postgres（`POSTGRES_PASSWORD`）并拼进 openmaic 的 `DATABASE_URL`；只用字母和数字（未做 URL 百分号编码） |
+| OpenMAIC PostgreSQL | `OPENMAIC_POSTGRES_PASSWORD` | 共享 postgres 中 openmaic 角色口令：`infra/docker-compose.yml` 注入 postgres（`OPENMAIC_POSTGRES_PASSWORD`）供 initdb 脚本建库建角色，并拼进 `apps/docker-compose.yml` openmaic 的 `DATABASE_URL`；只用字母和数字（未做 URL 百分号编码） |
 | OpenMAIC 课程库访问码 | `OPENMAIC_ACCESS_CODE` | `apps/docker-compose.yml` 注入 openmaic（`ACCESS_CODE`）；经门户对外发布必须设为长随机串，否则任何能访问的人都能编辑/删除课程库 |
 
 realm 模板或 profile 修改后不会自动覆盖已存在的 realm（`--import-realm` 对已存在 realm 为 no-op）；重新渲染与重新导入步骤见 `security/keycloak/README.md`。
@@ -397,12 +400,13 @@ BACKUP_DIR=/path KEEP_BACKUPS=14 bash backup.sh --profile sit   # 覆盖目录/�
 ```
 
 - 输出到 `${BACKUP_DIR:-$DOCKER_VOLUME/backup}/<YYYYmmdd-HHMMSS>/`，目录权限 700。
-- 内容：`mysql.sql`（全库）、`mongo.archive.gz`、`gitlab-config.tar.gz`（存在时）、`MANIFEST.txt`。
+- 内容：`mysql.sql`（全库）、`postgres.sql`（全库，`pg_dumpall`）、`mongo.archive.gz`、`gitlab-config.tar.gz`（存在时）、`MANIFEST.txt`。
 - 保留最近 7 份；成功后按目录名倒序裁剪。
 - 不备份 Nexus blob、Kafka/ELK 数据、Prometheus 指标；GitLab 仓库数据用 `docker exec gitlab gitlab-backup create`。
 - 恢复：
   - 以下命令中的 `$DOCKER_VOLUME` 指当前档案里的实际路径；普通新 shell 未导出时，先 `source .env.sit`（或 `.env.local`）或手动替换。
   - MySQL：`docker exec -i mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < mysql.sql`（建议空库/新卷）。
+  - PostgreSQL：`docker exec -i postgres psql -U postgres < postgres.sql`（建议空库/新卷；含角色与库定义）。
   - Mongo：`docker exec -i mongo sh -c 'mongorestore --archive --gzip --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin' < mongo.archive.gz`（建议空库/新卷；在已有库上恢复可加 `--drop`）。
   - GitLab config：停止 gitlab 后 `tar -xzf gitlab-config.tar.gz -C "$DOCKER_VOLUME/gitlab"`。
 

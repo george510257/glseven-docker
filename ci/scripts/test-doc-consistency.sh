@@ -5,7 +5,7 @@ fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
 grep -Fq '6 个职能域、31 个容器' "$ROOT/README.md" || fail "README 域/容器数量未更新"
 grep -Fq '六域结构与启动时序' "$ROOT/README.md" || fail "README 结构标题未更新"
-grep -Fq '22 个主机名' "$ROOT/README.md" || fail "README hosts 数量未更新"
+grep -Fq '23 个主机名' "$ROOT/README.md" || fail "README hosts 数量未更新"
 grep -Fq -- '--env-file .env.local' "$ROOT/README.md" || fail "README 命令迁移仍指向旧 .env"
 ! grep -Fq 'MySQL/Mongo' "$ROOT/README.md" || fail "README 仍称 Adminer 支持 MongoDB"
 grep -Fq 'MySQL 管理' "$ROOT/README.md" || fail "README Adminer 描述未更新"
@@ -39,8 +39,8 @@ grep -Eq "(^|[^0-9])${server_count} 个 server 块" "$ROOT/portal/docker-compose
 grep -Fq -- '--drop' "$ROOT/README.md" || fail "README Mongo 恢复缺少 --drop 提示"
 grep -Fq '未导出' "$ROOT/README.md" || fail "README 恢复命令缺少 DOCKER_VOLUME 提示"
 
-# stream 转发条数注释（与 portal compose 的 15 条 stream 一致）
-grep -Fq '15 条转发' "$ROOT/portal/conf/nginx.conf" || fail "nginx.conf stream 注释未更新为 15 条"
+# stream 转发条数注释（与 portal compose 的 16 条 stream 一致）
+grep -Fq '16 条转发' "$ROOT/portal/conf/nginx.conf" || fail "nginx.conf stream 注释未更新为 16 条"
 ! grep -Fq '17 条转发' "$ROOT/portal/conf/nginx.conf" || fail "nginx.conf stream 注释仍有旧计数 17 条"
 
 # 凭据 / 版本文档漂移
@@ -50,7 +50,7 @@ grep -Fq 'runtime/keycloak/glseven-realm.json' "$ROOT/README.md" || fail "README
 grep -Fq 'runtime/mysqld-exporter/my.cnf' "$ROOT/README.md" || fail "README 未说明 mysqld-exporter 运行时配置来源"
 ! grep -Eq 'admin123|Demo@2026' "$ROOT/README.md" || fail "README 仍含明文默认口令示例"
 for key in MYSQL_ROOT_PASSWORD MYSQL_XXL_PASSWORD MYSQL_NACOS_PASSWORD MYSQL_KEYCLOAK_PASSWORD \
-  MYSQL_EXPORTER_PASSWORD MONGO_ROOT_USERNAME MONGO_ROOT_PASSWORD MONGO_EXPRESS_PASSWORD \
+  MYSQL_EXPORTER_PASSWORD POSTGRES_ROOT_PASSWORD MONGO_ROOT_USERNAME MONGO_ROOT_PASSWORD MONGO_EXPRESS_PASSWORD \
   RABBITMQ_DEFAULT_PASS NACOS_SERVICE_PASSWORD NACOS_AUTH_TOKEN \
   XXL_JOB_GROUP_ACCESS_TOKEN GRAFANA_ADMIN_PASSWORD KEYCLOAK_ADMIN_PASSWORD \
   KEYCLOAK_CLIENT_SECRET_GRAFANA KEYCLOAK_CLIENT_SECRET_GITLAB KEYCLOAK_CLIENT_SECRET_PORTAINER \

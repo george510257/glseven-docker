@@ -29,6 +29,7 @@ required_new_keys=(
   MYSQL_NACOS_PASSWORD
   MYSQL_KEYCLOAK_PASSWORD
   MYSQL_EXPORTER_PASSWORD
+  POSTGRES_ROOT_PASSWORD
   MONGO_ROOT_USERNAME
   MONGO_ROOT_PASSWORD
   MONGO_EXPRESS_USERNAME
@@ -74,7 +75,7 @@ empty_root="$tmp/empty-root"
 mkdir -p "$empty_root"
 
 weak_profile="$tmp/.env.sit"
-printf 'PORT_BIND_IP=0.0.0.0\nREDIS_PASSWORD=glseven_redis_2024\nMYSQL_ROOT_PASSWORD=root\nOPENMAIC_POSTGRES_PASSWORD=openmaic-dev\n' > "$weak_profile"
+printf 'PORT_BIND_IP=0.0.0.0\nREDIS_PASSWORD=glseven_redis_2024\nMYSQL_ROOT_PASSWORD=root\nPOSTGRES_ROOT_PASSWORD=postgres\nOPENMAIC_POSTGRES_PASSWORD=openmaic-dev\n' > "$weak_profile"
 
 weak_out="$(
   PROFILE_FILE="$weak_profile"
@@ -86,14 +87,16 @@ weak_out="$(
 )"
 assert_contains "$weak_out" "WARN:" "weak profile must emit WARN"
 assert_contains "$weak_out" "PORT_BIND_IP" "all-interface bind must warn on PORT_BIND_IP"
-assert_contains "$weak_out" "24 个宿主端口" "all-interface bind warning must mention 24 host ports"
+assert_contains "$weak_out" "25 个宿主端口" "all-interface bind warning must mention 25 host ports"
 assert_contains "$weak_out" "REDIS_PASSWORD" "weak REDIS_PASSWORD must warn"
 assert_contains "$weak_out" "MYSQL_ROOT_PASSWORD" "weak MYSQL_ROOT_PASSWORD must warn"
+assert_contains "$weak_out" "POSTGRES_ROOT_PASSWORD" "weak POSTGRES_ROOT_PASSWORD must warn"
 assert_contains "$weak_out" "OPENMAIC_POSTGRES_PASSWORD" "weak OPENMAIC_POSTGRES_PASSWORD must warn"
 assert_contains "$weak_out" "WARN: REDIS_PASSWORD uses an insecure default value in $weak_profile" "weak warning must name key and profile"
 assert_contains "$weak_out" "WARN: MYSQL_ROOT_PASSWORD uses an insecure default value in $weak_profile" "weak warning must name key and profile"
 assert_not_contains "$weak_out" "glseven_redis_2024" "warning must not print REDIS_PASSWORD value"
 assert_not_contains "$weak_out" "=root" "warning must not print MYSQL_ROOT_PASSWORD value"
+assert_not_contains "$weak_out" "=postgres" "warning must not print POSTGRES_ROOT_PASSWORD value"
 assert_not_contains "$weak_out" "openmaic-dev" "warning must not print OPENMAIC_POSTGRES_PASSWORD value"
 
 if (

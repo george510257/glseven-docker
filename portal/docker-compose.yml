@@ -16,7 +16,7 @@ services:
 # Portal 172.18.6.x ================================================================================
 
   nginx:
-    # 统一入口：http 虚拟主机（监听端口 = 容器原生端口，22 个 server 块，含根域兼容跳转与共享端口 default_server 兜底）+ stream TCP 透明转发（15 条原生端口）。
+    # 统一入口：http 虚拟主机（监听端口 = 容器原生端口，22 个 server 块，含根域兼容跳转与共享端口 default_server 兜底）+ stream TCP 透明转发（16 条原生端口）。
     # 全栈唯一持有宿主端口的容器；stream 静态上游依赖 portal 最后一批启动（compose-list.sh）。
     extends: *healthy
     image: nginx:1.30.9
@@ -41,6 +41,7 @@ services:
       - "${PORT_BIND_IP:-127.0.0.1}:9200:9200"    # http → elk ES API
       - "${PORT_BIND_IP:-127.0.0.1}:15672:15672"  # http → rabbitmq 管理
       - "${PORT_BIND_IP:-127.0.0.1}:3306:3306"    # stream → mysql
+      - "${PORT_BIND_IP:-127.0.0.1}:5432:5432"    # stream → postgres
       - "${PORT_BIND_IP:-127.0.0.1}:6379:6379"    # stream → redis
       - "${PORT_BIND_IP:-127.0.0.1}:27017:27017"  # stream → mongo
       - "${PORT_BIND_IP:-127.0.0.1}:5673:5672"    # stream → rabbitmq AMQP（宿主 5673：NAS 自带 rabbitmq-server 占用 5672）
