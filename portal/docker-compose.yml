@@ -41,7 +41,7 @@ services:
       - "${PORT_BIND_IP:-127.0.0.1}:9200:9200"    # http → elk ES API
       - "${PORT_BIND_IP:-127.0.0.1}:15672:15672"  # http → rabbitmq 管理
       - "${PORT_BIND_IP:-127.0.0.1}:3306:3306"    # stream → mysql
-      - "${PORT_BIND_IP:-127.0.0.1}:5432:5432"    # stream → postgres
+      - "${PORT_BIND_IP:-127.0.0.1}:5433:5432"    # stream → postgres（宿主 5433：NAS 自带 postgresql 占用 5432）
       - "${PORT_BIND_IP:-127.0.0.1}:6379:6379"    # stream → redis
       - "${PORT_BIND_IP:-127.0.0.1}:27017:27017"  # stream → mongo
       - "${PORT_BIND_IP:-127.0.0.1}:5673:5672"    # stream → rabbitmq AMQP（宿主 5673：NAS 自带 rabbitmq-server 占用 5672）

@@ -77,7 +77,7 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 |---|---|---|
 | 导航门户 | http://portal.glseven.local:8080 | 全部入口聚合（nginx 静态页） |
 | Adminer | http://adminer.glseven.local:8080 | MySQL 管理 |
-| PostgreSQL | postgres.glseven.local:5432 | 共享 PostgreSQL（openmaic 库由 initdb 脚本创建；宿主经 nginx stream 直连） |
+| PostgreSQL | postgres.glseven.local:5433 | 共享 PostgreSQL（openmaic 库由 initdb 脚本创建；宿主经 nginx stream 直连，宿主端口 5433 避开 NAS 自带 postgresql） |
 | mongo-express | http://mongo-express.glseven.local:8081 | MongoDB 管理（登录凭据为 profile 的 `MONGO_EXPRESS_USERNAME` / `MONGO_EXPRESS_PASSWORD`） |
 | RabbitMQ 管理 | http://rabbitmq.glseven.local:15672 | AMQP/MQTT 走下方协议端口 |
 | phpLDAPadmin | http://php-ldap-admin.glseven.local:8080 | LDAP 管理（USER ID：`admin`；完整 DN `cn=admin,dc=glseven,dc=com` 等效） |
@@ -95,7 +95,7 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 | iPTV | http://iptv.glseven.local:1905/admin | IPTV 直播源管理后台（M3U /interface.m3u） |
 
 全部端点统一为「域名 + 容器原生端口」。纯 TCP 协议端口由 nginx stream 透明转发（**端口号 = 原生默认**，也可用域名形式如 `mysql.glseven.local:3306`）：
-mysql 3306、postgres 5432、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、ldap 389/636、nacos 8848/9848、registry 5000/5001（5000 Docker Hosted，5001 Docker Hub 代理）。
+mysql 3306、postgres 5433（宿主为避开 NAS 自带 postgresql 的 5432，容器内仍是原生 5432）、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、ldap 389/636、nacos 8848/9848、registry 5000/5001（5000 Docker Hosted，5001 Docker Hub 代理）。
 
 仅容器网络内（未代理）：keycloak 管理端口 9000、filebeat 指标 5066、exporter 端口 9100 / 8080 / 9104 / 9121 / 9216 / 9115（node / cAdvisor / MySQL / Redis / Mongo / blackbox）；filebeat 与 exporter 均仅容器网络内，无用户界面，三类同步点检查中整体豁免。kafka PLAINTEXT 9092 虽经 stream 透传宿主，但 advertised 裸名 `kafka:9092` 宿主不可解析，协议层对宿主不可用，Kafka 客户端一律走 29092（见下方「Kafka 双 listener」）。
 
@@ -143,7 +143,7 @@ mysql 3306、postgres 5432、redis 6379、mongo 27017、AMQP 5673（宿主为避
 - 构建加速：`args` 设 `DEBIAN_MIRROR` / `ALPINE_MIRROR`（均为 `mirrors.tuna.tsinghua.edu.cn`；v1.7.1 Dockerfile 基于 `node:22-alpine`，实际读取 `ALPINE_MIRROR`）与 `NPM_REGISTRY=https://registry.npmmirror.com`。
 - 使用共享 `postgres`（infra 域 `postgres:19.0`，数据卷 `$DOCKER_VOLUME/postgres/data`，uid 999）：空数据卷首启时由 `infra/postgres/docker-entrypoint-initdb.d/10-create-users.sh` 创建 `openmaic` 角色与 `openmaic` 库；`openmaic`（uid 1001，数据卷 `$DOCKER_VOLUME/openmaic/data` 对应 `/app/data`）经 `DATABASE_URL=postgres://openmaic:...@postgres:5432/openmaic` 连接。模型/LLM Key 在 UI 里配置，不需要预置。未引入上游可选的 runtime / video-export profile。
 - 经门户对外发布时必须设置长随机 `OPENMAIC_ACCESS_CODE`；`OPENMAIC_POSTGRES_PASSWORD` 只用字母和数字（上游 `DATABASE_URL` 未做 URL 编码）。
-- PostgreSQL（共享）：宿主经 nginx stream 用 `postgres.glseven.local:5432` 或 `psql -h postgres.glseven.local -p 5432 -U postgres -d postgres` 连接（超级用户口令为 profile 的 `POSTGRES_ROOT_PASSWORD`）；容器网络内直连 `postgres:5432`。openmaic 角色口令取 `OPENMAIC_POSTGRES_PASSWORD`，`psql "postgres://openmaic:<OPENMAIC_POSTGRES_PASSWORD>@postgres.glseven.local:5432/openmaic"`。
+- PostgreSQL（共享）：宿主经 nginx stream 用 `postgres.glseven.local:5433` 或 `psql -h postgres.glseven.local -p 5433 -U postgres -d postgres` 连接（宿主 5433 避开 NAS 自带 postgresql 占用的 5432；超级用户口令为 profile 的 `POSTGRES_ROOT_PASSWORD`）；容器网络内直连 `postgres:5432`。openmaic 角色口令取 `OPENMAIC_POSTGRES_PASSWORD`，`psql "postgres://openmaic:<OPENMAIC_POSTGRES_PASSWORD>@postgres.glseven.local:5433/openmaic"`。
 
 ### ELK + filebeat 日志闭环
 
