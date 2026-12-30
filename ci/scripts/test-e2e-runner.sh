@@ -31,6 +31,15 @@ e2e_body_ok '!down' 'all up' || fail "e2e_body_ok 否定匹配失败"
 if e2e_body_ok '!down' 'target is down'; then fail "e2e_body_ok 否定规则应判不匹配"; fi
 e2e_body_ok '' '任意内容' || fail "e2e_body_ok 空规则应通过"
 
+# 回归：大响应（>128KB）匹配在开头时，grep -q 提前退出不得因 pipefail+SIGPIPE 误判。
+big_tail="$(awk 'BEGIN { for (i = 0; i < 140000; i++) printf "x" }')"
+big_body="<title>OpenMAIC
+${big_tail}"
+e2e_body_ok '<title>OpenMAIC' "$big_body" || fail "e2e_body_ok 大响应正向匹配失败（疑似 SIGPIPE）"
+if e2e_body_ok '!OpenMAIC' "$big_body"; then fail "e2e_body_ok 大响应否定分支误判为通过"; fi
+e2e_judge_output "$big_body" 0 '<title>OpenMAIC' || fail "e2e_judge_output 大输出匹配失败"
+if e2e_judge_output "$big_body" 0 'NOT_PRESENT'; then fail "e2e_judge_output 大输出应判不匹配"; fi
+
 # 状态码集合匹配。
 e2e_allowed_codes 200 200 || fail "e2e_allowed_codes 单值匹配失败"
 e2e_allowed_codes 302 '200,302' || fail "e2e_allowed_codes 列表匹配失败"
@@ -76,7 +85,7 @@ matrix_ports="$(tr -d '\r' < "$ROOT/ci/e2e/checks.tsv" | awk -F'\t' '$3 == "http
 # --help 与 --dry-run（含 --no-docker 组合）在无 Docker、无 .env 档案时仍应成功。
 bash "$ROOT/ci/e2e-test.sh" --help >/dev/null || fail "--help 失败"
 dry="$(bash "$ROOT/ci/e2e-test.sh" --profile local --no-docker --dry-run)" || fail "--dry-run 失败"
-printf '%s\n' "$dry" | grep -q '^DRY ' || fail "--dry-run 未输出 DRY 行"
+grep -q '^DRY ' <<< "$dry" || fail "--dry-run 未输出 DRY 行"
 
 # 非法层应返回退出码 2。
 rc=0

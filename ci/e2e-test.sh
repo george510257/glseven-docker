@@ -232,18 +232,20 @@ e2e_allowed_codes() {
 }
 
 # body 规则为空表示不校验；前缀 ! 表示否定匹配（必须不匹配）。
+# 用 here-string 而不是 printf | grep -q：大响应在首行命中后 grep 提前退出，
+# pipefail 下上游 printf 会因 SIGPIPE(141) 使整条管道失败。
 e2e_body_ok() {
   local re="$1" body="$2"
   [ -n "$re" ] || return 0
   case "$re" in
     '!'*)
-      if printf '%s\n' "$body" | grep -qE -- "${re#!}"; then
+      if grep -qE -- "${re#!}" <<< "$body"; then
         return 1
       fi
       return 0
       ;;
   esac
-  printf '%s\n' "$body" | grep -qE -- "$re"
+  grep -qE -- "$re" <<< "$body"
 }
 
 e2e_redact() {
@@ -388,7 +390,8 @@ e2e_probe_http() {
   if ! e2e_allowed_codes "$code" "$expect"; then
     E2E_ACTUAL="expected=$expect actual=$code"
   else
-    snippet="$(printf '%s\n' "$body" | head -n 1 | cut -c1-160)"
+    snippet="${body%%$'\n'*}"
+    snippet="${snippet:0:160}"
     [ -n "$snippet" ] || snippet="(空响应)"
     E2E_ACTUAL="expected=body:$bodyre actual=$snippet"
   fi
@@ -412,13 +415,15 @@ e2e_probe_tcp() {
 }
 
 # 命令失败不直接判 FAIL：只比较合并输出的 ERE（与设计 §6.3 一致）。
+# 同样用 here-string，避免大输出下 grep -q 早退触发 pipefail+SIGPIPE。
 e2e_judge_output() {
   local out="$1" rc="$2" expect="$3" snippet
-  if printf '%s\n' "$out" | grep -qE -- "$expect"; then
+  if grep -qE -- "$expect" <<< "$out"; then
     E2E_ACTUAL="rc=$rc"
     return 0
   fi
-  snippet="$(printf '%s\n' "$out" | head -n 1 | cut -c1-160)"
+  snippet="${out%%$'\n'*}"
+  snippet="${snippet:0:160}"
   [ -n "$snippet" ] || snippet="(无输出)"
   E2E_ACTUAL="expected=$expect actual=$snippet"
   return 1
