@@ -48,8 +48,9 @@ e2e_out() {
 
 # TAB 分隔行的拆分器。不用 `IFS=$'\t' read`：TAB 属于 IFS 空白字符，连续 TAB 会被
 # 折叠，空列（target/arg/body 等）会整体错位。这里逐列截取以保留空列。
+# 末尾的 \r 来自 CRLF 检出（Windows core.autocrlf=true），先剥离。
 e2e_split_row() {
-  local rest="$1" i=0
+  local rest="${1%$'\r'}" i=0
   E2E_F=()
   while :; do
     case "$rest" in
@@ -423,9 +424,28 @@ e2e_judge_output() {
   return 1
 }
 
+# 功能检查需要的 profile 凭据变量：只对本进程已设置的变量追加 `-e VAR`（不带值），
+# 值由 docker CLI 从运行器环境继承，不出现在命令行参数或输出里。
 e2e_probe_exec() {
   local target="$1" arg="$2" expect="$3" out rc
-  out="$(docker exec -e LDAP_ADMIN_PASSWORD "$target" sh -c "$arg" 2>&1)"
+  local env_args=()
+  if e2e_apple_silicon_skip "$target"; then
+    E2E_ACTUAL="Apple Silicon 无法运行该镜像"
+    return 77
+  fi
+  if [ "${LDAP_ADMIN_PASSWORD+x}" = "x" ]; then env_args+=(-e LDAP_ADMIN_PASSWORD); fi
+  if [ "${MYSQL_ROOT_PASSWORD+x}" = "x" ]; then env_args+=(-e MYSQL_ROOT_PASSWORD); fi
+  if [ "${POSTGRES_ROOT_PASSWORD+x}" = "x" ]; then env_args+=(-e POSTGRES_ROOT_PASSWORD); fi
+  if [ "${MONGO_ROOT_USERNAME+x}" = "x" ]; then env_args+=(-e MONGO_ROOT_USERNAME); fi
+  if [ "${MONGO_ROOT_PASSWORD+x}" = "x" ]; then env_args+=(-e MONGO_ROOT_PASSWORD); fi
+  if [ "${RABBITMQ_DEFAULT_USER+x}" = "x" ]; then env_args+=(-e RABBITMQ_DEFAULT_USER); fi
+  if [ "${RABBITMQ_DEFAULT_PASS+x}" = "x" ]; then env_args+=(-e RABBITMQ_DEFAULT_PASS); fi
+  if [ "${REDIS_PASSWORD+x}" = "x" ]; then env_args+=(-e REDIS_PASSWORD); fi
+  if [ "${#env_args[@]}" -gt 0 ]; then
+    out="$(docker exec "${env_args[@]}" "$target" sh -c "$arg" 2>&1)"
+  else
+    out="$(docker exec "$target" sh -c "$arg" 2>&1)"
+  fi
   rc=$?
   e2e_judge_output "$out" "$rc" "$expect"
 }
@@ -463,6 +483,7 @@ e2e_mem_to_mib() {
 e2e_mem_targets() {
   local line seen=" " target
   while IFS= read -r line; do
+    line="${line%$'\r'}"
     case "$line" in ''|'#'*) continue ;; esac
     e2e_split_row "$line"
     [ "$E2E_NF" -ge 11 ] || continue
@@ -604,6 +625,7 @@ e2e_run_matrix() {
   E2E_LINE=0
   while IFS= read -r line; do
     E2E_LINE=$((E2E_LINE + 1))
+    line="${line%$'\r'}"
     case "$line" in ''|'#'*) continue ;; esac
     e2e_split_row "$line"
     e2e_valid_row || e2e_die "矩阵第 $E2E_LINE 行非法：$E2E_ROW_ERROR"
@@ -627,6 +649,7 @@ e2e_dry_run() {
   E2E_LINE=0
   while IFS= read -r line; do
     E2E_LINE=$((E2E_LINE + 1))
+    line="${line%$'\r'}"
     case "$line" in ''|'#'*) continue ;; esac
     e2e_split_row "$line"
     e2e_valid_row || e2e_die "矩阵第 $E2E_LINE 行非法：$E2E_ROW_ERROR"

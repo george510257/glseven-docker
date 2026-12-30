@@ -125,6 +125,14 @@ mysql 3306、postgres 5433（宿主为避开 NAS 自带 postgresql 的 5432，�
 - **日志视图**：在 amd64 宿主执行 `bash common/setup-kibana.sh`（默认 `http://localhost:5601`，可用参数或 `KIBANA_URL` 覆盖）幂等创建 data view `filebeat-*`。之后打开 `http://elk.glseven.local:5601` → Discover → 选择 Filebeat，即可按 `container.name`、`stream`、`level` 检索。Apple Silicon 上 elk 跳过，需在 amd64 宿主执行。
 - **新增服务的同步点**：加一个服务要改 5 处——`<域>/docker-compose.yml`（服务定义用 `extends: *healthy`）、`portal/docker-compose.yml`（ports）、`portal/conf/{conf.d,stream-conf.d}/<服务名>.conf`、`portal/html/index.html` 卡片、README 的 /etc/hosts 清单与访问矩阵。`common/check-consistency.sh`（preflight 第 8 步）会机械校验这些同步点，漏改会告警但不阻断启动。
 
+## 端到端测试（e2e）
+
+- **用法**：`bash ci/e2e-test.sh --profile local|sit [--layer L1,L2] [--budget] [--no-docker] [--report PATH] [--dry-run]`。`--dry-run` 只打印将执行的 `DRY` 行；`--no-docker`（或 Docker 不可用）按 external 模式运行，`container`/`exec`/`exec-direct`/`mem` 行记 SKIP，`http`/`tcp` 行照常执行；`--report` 追加纯文本报告。可用 `E2E_HOST`（默认 `127.0.0.1`）、`E2E_TIMEOUT`（默认 8 秒）、`E2E_MATRIX`（矩阵路径）覆盖。
+- **分层**：`L1` 容器运行/健康状态（`docker inspect`）；`L2` HTTP 入口与响应体（按 Host 访问门户宿主端口）；`L3` 容器内 `exec` 功能检查与 TCP 端口连通性；`L4` 业务状态断言（如 Prometheus 无 down target、Kibana 存在 `filebeat-*` 索引）；`L5` 内存预算（需 `--budget`，`docker stats` 与预算比较）。
+- **退出码**：`0` 全部通过；`1` 存在 FAIL；`2` 参数、档案或矩阵错误。SKIP 与 WARN 不影响退出码。
+- **检查矩阵**：`ci/e2e/checks.tsv` 为 TAB 分隔的 11 或 12 列（无备注时省略尾部空列）：`layer name type target port arg expect body profiles modes severity [note]`。`type` 取 `container|http|tcp|exec|exec-direct|mem`；`body` 为 `grep -E` 的 ERE，前缀 `!` 表示否定匹配；`profiles` 为 `all` 或 `local`/`sit` 逗号列表；`modes` 为 `both|host|external`；`severity` 为 `fail|warn`。新增行须保证同层 `name` 唯一，`http`/`tcp` 行端口与门户发布端口一致，L1 container 行覆盖全部 compose 服务。凭据不写进矩阵：`exec` 行的 `arg` 只引用 `$VAR` 形式的环境变量名（如 `$LDAP_ADMIN_PASSWORD`），由运行器从当前档案已导出的环境变量以 `docker exec -e VAR` 注入（白名单：`LDAP_ADMIN_PASSWORD`、`MYSQL_ROOT_PASSWORD`、`POSTGRES_ROOT_PASSWORD`、`MONGO_ROOT_USERNAME`、`MONGO_ROOT_PASSWORD`、`RABBITMQ_DEFAULT_USER`、`RABBITMQ_DEFAULT_PASS`、`REDIS_PASSWORD`），真实值只存在于 gitignored profile。
+- **静态测试**：`bash ci/scripts/test-e2e-runner.sh`（无需 Docker 与凭据档案；校验矩阵合法性、同层 name 唯一、compose 容器与门户端口覆盖、helper 行为及 `--dry-run`）。
+
 ## 容器日志轮转
 
 - **日志轮转**（Linux 宿主）：preflight 第 7 步幂等写入 `/etc/docker/daemon.json`（`json-file`、max-size 50m、max-file 3；仅当文件不存在时写入，已存在但缺 `log-driver`/`log-opts` 时打印手工合并提示）。daemon 级配置对宿主上全部容器生效，且仅影响之后新建的容器（存量容器需重建才应用）。macOS Docker Desktop 在 Settings → Docker Engine 手工加同样的键。
