@@ -60,12 +60,12 @@ L2	bare-8080	http	_	8080	/	302		all	both	fail	裸 IP 302 到门户
 L2	bare-8081	http	_	8081	/	302		all	both	fail	裸 IP 302 到门户
 L2	bare-3000	http	_	3000	/	302		all	both	fail	裸 IP 302 到门户
 L2	root-domain	http	glseven.local	8080	/	301		all	both	fail	根域 301 到门户
-L3	redis-ping	exec	redis		redis-cli ping	NOAUTH Authentication required		all	host	fail
+L3	redis-ping	exec	redis		env -u REDISCLI_AUTH redis-cli ping	NOAUTH Authentication required		all	host	fail
 L3	mysql-alive	exec	mysql		mysqladmin -uroot ping	Access denied		all	host	fail
 L3	postgres-ready	exec	postgres		pg_isready -U postgres -d postgres	accepting connections		all	host	fail
 L3	mongo-ping	exec	mongo		mongosh --quiet --eval "db.runCommand({ping:1}).ok"	^1$		all	host	fail
 L3	rabbit-ping	exec	rabbitmq		rabbitmq-diagnostics -q ping	Ping succeeded		all	host	fail
-L3	kafka-topics	exec	kafka		/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list	__consumer_offsets		all	host	fail
+L3	kafka-topics	exec	kafka		/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:9092	kafka:9092		all	host	fail
 L3	ldap-rootdse	exec	openldap		ldapsearch -x -H ldap://localhost -s base -b ""	LDAPv3		all	host	fail
 L3	ldap-bind	exec	openldap		ldapwhoami -x -H ldap://localhost -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_ADMIN_PASSWORD"	dn:cn=admin,dc=glseven,dc=com		all	host	fail	密码由运行器注入
 L3	runner-verify	exec	gitlab-runner		gitlab-runner verify	is valid		sit	host	fail
