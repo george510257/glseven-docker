@@ -85,9 +85,8 @@ docker pull 192.168.31.100:5000/docker-hosted/<测试镜像>   # 验证（需先
 
 登录 `http://nexus3.glseven.local:8081`：
 
-- 确认 Maven 仓库（releases / snapshots / central 代理 / 聚合组）已存在；缺失则补建。
-- 确认 `docker-hosted` 已存在，HTTP 连接器端口 `5000`（用于推送项目镜像；portal 已预留 5000 → nexus3:5000）。
-- 代理仓库用脚本幂等创建：`docker-hub`（Docker Hub 代理，连接器 5001）、`npm-proxy`、`pypi-proxy`，同时启用 `DockerToken` realm 以支持 Docker 匿名拉取：
+- Maven 仓库（releases / snapshots / 聚合组）与 `docker-hosted`（HTTP 连接器 `5000`，用于推送项目镜像；portal 已预留 5000 → nexus3:5000）由脚本幂等创建；其余 `maven-central` 代理也一并创建。
+- 仓库与初始化用脚本幂等创建：`docker-hub`（Docker Hub 代理，连接器 5001）、`docker-hosted`、`npm-proxy`、`pypi-proxy`、`maven-central`；脚本同时自动接受 EULA（全新 3.99 未接受时 docker connector 返回 403）、开启匿名访问（默认关闭，npm/pypi 会 401）、把镜像源域名并入 SSRF 白名单（内网 DNS 解析公网域名为私有地址，否则拒绝创建代理仓库），并启用 `DockerToken` realm 以支持 Docker 匿名拉取：
 
   ```bash
   cd /vol1/1000/glseven-docker

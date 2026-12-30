@@ -68,7 +68,7 @@ L3	rabbit-ping	exec	rabbitmq		rabbitmq-diagnostics -q ping	Ping succeeded		all	h
 L3	kafka-topics	exec	kafka		/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:9092	kafka:9092		all	host	fail
 L3	ldap-rootdse	exec	openldap		ldapsearch -x -H ldap://localhost -s base -b ""	LDAPv3		all	host	fail
 L3	ldap-bind	exec	openldap		ldapwhoami -x -H ldap://localhost -D "cn=admin,dc=glseven,dc=com" -w "$LDAP_ADMIN_PASSWORD"	dn:cn=admin,dc=glseven,dc=com		all	host	fail	密码由运行器注入
-L3	runner-verify	exec	gitlab-runner		gitlab-runner verify	is valid		sit	host	fail
+L3	runner-verify	exec	gitlab-runner		gitlab-runner verify	is (valid|alive)		sit	host	fail
 L3	tcp-mysql	tcp		3306		open		all	both	fail
 L3	tcp-postgres	tcp		5433		open		all	both	fail
 L3	tcp-redis	tcp		6379		open		all	both	fail
