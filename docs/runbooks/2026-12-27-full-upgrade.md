@@ -125,8 +125,8 @@ chmod 600 /vol1/1000/glseven-docker/.env.sit
 | 键 | 缺失时取值/来源（不得轮换口令） |
 |---|---|
 | `PORT_BIND_IP` | sit 期望 `0.0.0.0`（非凭据；缺失时写入 `0.0.0.0`） |
-| `DOCKER_VOLUME` | 现有值优先（历史为 `/vol1/1000/docker_volume`；示例 `/docker/glseven` 不用于 sit） |
-| `DOCKER_ROOT_DIR` | 现有值优先（fnOS 常见 `/vol1/docker`，非凭据） |
+| `DOCKER_VOLUME` | 现有值优先（示例已为 sit 实际值 `/vol1/1000/docker_volume`） |
+| `DOCKER_ROOT_DIR` | 现有值优先（fnOS 常见 `/vol1/docker`，示例已为 `/vol1/docker`，非凭据） |
 | `KAFKA_EXTERNAL_HOST` | 现有值优先；缺失时 sit 写 `192.168.31.100`（非凭据，Compose 使用） |
 | `REDIS_PASSWORD` | 现有值；缺失时取升级前 `infra/docker-compose.yml` 的 `${REDIS_PASSWORD:-...}` fallback（`git show "$PRE_UPGRADE_SHA":infra/docker-compose.yml`） |
 | `GRAFANA_ADMIN_PASSWORD` | 现有值；缺失时取升级前 `observability/docker-compose.yml` 的 `GF_SECURITY_ADMIN_PASSWORD` fallback |
