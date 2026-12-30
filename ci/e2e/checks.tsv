@@ -89,9 +89,9 @@ L3	tcp-gitlab-ssh	tcp		2222		open		sit	both	fail
 L4	prometheus-targets	http	prometheus.glseven.local	9090	/api/v1/targets?state=active	200	!"health":"down"	all	both	fail	没有 down target
 L4	kibana-index	http	elk.glseven.local	9200	/_cat/indices/filebeat-*?h=index	200	filebeat-	all	both	fail	日志索引存在
 L5	mem-elk	mem	elk			4400		all	host	fail	调参后预算
-L5	mem-gitlab	mem	gitlab			3000		sit	host	fail	调参后预算
-L5	mem-nacos	mem	nacos			1200		all	host	fail	调参后预算
-L5	mem-nexus	mem	nexus3			1000		all	host	fail	调参后预算
+L5	mem-gitlab	mem	gitlab			3800		sit	host	fail	调参后预算
+L5	mem-nacos	mem	nacos			1800		all	host	fail	调参后预算
+L5	mem-nexus	mem	nexus3			1300		all	host	fail	调参后预算
 L5	mem-keycloak	mem	keycloak			900		all	host	fail	调参后预算
 L5	mem-prometheus	mem	prometheus			900		all	host	fail	调参后预算
-L5	mem-total	mem				14000		all	host	fail	31 个 glseven 容器之和
+L5	mem-total	mem				19000		all	host	fail	31 个 glseven 容器之和
