@@ -4,6 +4,7 @@ L1	mysql	container	mysql			healthy		all	host	fail
 L1	redis	container	redis			healthy		all	host	fail
 L1	mongo	container	mongo			healthy		all	host	fail
 L1	postgres	container	postgres			healthy		all	host	fail
+L1	minio	container	minio			healthy		all	host	fail
 L1	mongo-express	container	mongo-express			healthy		all	host	fail
 L1	adminer	container	adminer			healthy		all	host	fail
 L1	rabbitmq	container	rabbitmq			healthy		all	host	fail
@@ -64,6 +65,7 @@ L2	kibana	http	elk.glseven.local	5601	/api/status	200	"level":"available"	all	bo
 L2	elasticsearch	http	elk.glseven.local	9200	/_cluster/health	200	yellow|green	all	both	fail
 L2	rabbitmq	http	rabbitmq.glseven.local	15672	/	200	RabbitMQ Management	all	both	fail
 L2	iptv	http	iptv.glseven.local	1905	/admin	200	IPTV	all	both	fail
+L2	minio-health	http	_	9002	/minio/health/live	200		all	both	fail	MinIO S3 API 健康检查（portal stream 9002→9000）
 L2	keycloak-discovery	http	keycloak.glseven.local	8080	/realms/glseven/.well-known/openid-configuration	200	"issuer":"http://keycloak.glseven.local:8080/realms/glseven"	all	both	fail
 L2	keycloak-certs	http	keycloak.glseven.local	8080	/realms/glseven/protocol/openid-connect/certs	200	"keys"	all	both	fail
 L2	bare-8080	http	_	8080	/	302		all	both	fail	裸 IP 302 到门户
@@ -100,6 +102,8 @@ L3	tcp-kafka-9092	tcp		9092		open		all	both	fail	存量兼容透传
 L3	tcp-kafka-29092	tcp		29092		open		all	both	fail
 L3	tcp-ldap	tcp		389		open		all	both	fail
 L3	tcp-ldaps	tcp		636		open		all	both	fail
+L3	tcp-minio-api	tcp		9002		open		all	both	fail
+L3	tcp-minio-console	tcp		9001		open		all	both	fail
 L3	tcp-nacos	tcp		8848		open		all	both	fail
 L3	tcp-nacos-grpc	tcp		9848		open		all	both	fail
 L3	tcp-registry-5000	tcp		5000		open		all	both	fail
@@ -113,4 +117,4 @@ L5	mem-nacos	mem	nacos			1800		all	host	fail	调参后预算
 L5	mem-nexus	mem	nexus3			1300		all	host	fail	调参后预算
 L5	mem-keycloak	mem	keycloak			900		all	host	fail	调参后预算
 L5	mem-prometheus	mem	prometheus			900		all	host	fail	调参后预算
-L5	mem-total	mem				19000		all	host	fail	31 个 glseven 容器之和
+L5	mem-total	mem				19000		all	host	fail	32 个 glseven 容器之和

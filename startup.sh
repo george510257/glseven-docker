@@ -162,6 +162,7 @@ DIR_SPECS=(
   "gitlab-runner/home 0"
   "openmaic/data 1001"
   "postgres/data 999"
+  "minio/data 0"
 )
 
 echo "Creating directories..."

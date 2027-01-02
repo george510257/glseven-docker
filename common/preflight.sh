@@ -53,6 +53,10 @@ PROFILE_REQUIRED_KEYS=(
   MYSQL_KEYCLOAK_PASSWORD
   MYSQL_EXPORTER_PASSWORD
   POSTGRES_ROOT_PASSWORD
+  MINIO_ROOT_USER
+  MINIO_ROOT_PASSWORD
+  MINIO_ATHENA_ACCESS_KEY
+  MINIO_ATHENA_SECRET_KEY
   MONGO_ROOT_USERNAME
   MONGO_ROOT_PASSWORD
   MONGO_EXPRESS_USERNAME
@@ -206,7 +210,7 @@ warn_insecure_profile() {
   [ -n "$profile" ] && [ -f "$profile" ] || return 0
 
   if grep -qE "^[[:space:]]*(export[[:space:]]+)?PORT_BIND_IP=${q}(0\\.0\\.0\\.0|::)${q}([[:space:]]|\$)" "$profile"; then
-    echo "WARN: PORT_BIND_IP 绑定全部网卡，portal 将向所有网卡发布 25 个宿主端口；建议宿主防火墙限制或改 127.0.0.1"
+    echo "WARN: PORT_BIND_IP 绑定全部网卡，portal 将向所有网卡发布 27 个宿主端口；建议宿主防火墙限制或改 127.0.0.1"
     warnings=$((warnings + 1))
   fi
 

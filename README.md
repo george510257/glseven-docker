@@ -1,6 +1,6 @@
 # glseven-docker
 
-面向开发环境的微服务基础设施 Docker Compose 编排：6 个职能域、31 个容器（nginx 门户 + 30 个后端服务），统一运行在外部网络 `glseven`（172.18.0.0/16），一键起停、固定 IP、数据落盘宿主目录。
+面向开发环境的微服务基础设施 Docker Compose 编排：6 个职能域、32 个容器（nginx 门户 + 31 个后端服务），统一运行在外部网络 `glseven`（172.18.0.0/16），一键起停、固定 IP、数据落盘宿主目录。
 
 ## 快速开始
 
@@ -38,7 +38,7 @@ bash shutdown.sh
 
 | 域（包） | 服务（容器内固定 IP 末位） | IP 段 | 启动批次 |
 |---|---|---|---|
-| infra | mysql .1、redis .2、mongo .3、rabbitmq .4、kafka .5、postgres .6 | 172.18.1.x | BASE |
+| infra | mysql .1、redis .2、mongo .3、rabbitmq .4、kafka .5、postgres .6、minio .7 | 172.18.1.x | BASE |
 | observability | prometheus .1、grafana .2、elk .3、filebeat .4、node-exporter .5、cadvisor .6、mysqld-exporter .7、redis-exporter .8、mongodb-exporter .9、blackbox-exporter .10 | 172.18.2.x | BASE |
 | security | openldap .1、php-ldap-admin .2、keycloak .3 | 172.18.3.x | DEFERRED |
 | platform | nacos .1、xxl-job-admin .2、nexus3 .3、portainer .4、adminer .5、mongo-express .6、gitlab .7、gitlab-runner .8（后两个仅 sit） | 172.18.4.x | DEFERRED |
@@ -71,7 +71,7 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 
 ## 服务访问入口
 
-**nginx（portal）是唯一持有宿主端口的容器**（25 个端口：8080 共享入口（门户 + GitLab + 5 个原生服务）+ 8 个原生 http 监听 + 16 条 stream），其余 30 个服务零宿主端口；门户端口按档案绑定：local 默认只监听 `127.0.0.1`，sit 默认监听 `0.0.0.0`，由 `PORT_BIND_IP` 覆盖。门户二级域名固定为 `portal.glseven.local`（容器名仍为 `nginx`），其余服务二级域名 = 容器名，URL 端口 = 容器原生端口（门户与 GitLab 因 fnOS 占用 80 改用 8080），需先完成 /etc/hosts 初始化。IP 直连共享端口（3000/8080/8081）由 default_server 统一 302 到门户；根域 `glseven.local:8080` 仅作兼容跳转。
+**nginx（portal）是唯一持有宿主端口的容器**（27 个端口：8080 共享入口（门户 + GitLab + 5 个原生服务）+ 8 个原生 http 监听 + 18 条 stream），其余 31 个服务零宿主端口；门户端口按档案绑定：local 默认只监听 `127.0.0.1`，sit 默认监听 `0.0.0.0`，由 `PORT_BIND_IP` 覆盖。门户二级域名固定为 `portal.glseven.local`（容器名仍为 `nginx`），其余服务二级域名 = 容器名，URL 端口 = 容器原生端口（门户与 GitLab 因 fnOS 占用 80 改用 8080），需先完成 /etc/hosts 初始化。IP 直连共享端口（3000/8080/8081）由 default_server 统一 302 到门户；根域 `glseven.local:8080` 仅作兼容跳转。
 
 | 服务 | 入口 | 说明 |
 |---|---|---|
@@ -93,9 +93,10 @@ ln -s /path/to/glseven-docker/skills .claude/skills
 | MoonTV | http://moontv.glseven.local:3000 | 影视聚合 |
 | OpenMAIC | http://openmaic.glseven.local:3000 | AI 多智能体互动课堂（首次启动从源码构建 v1.7.1；LLM Key 在 UI 配置） |
 | iPTV | http://iptv.glseven.local:1905/admin | IPTV 直播源管理后台（M3U /interface.m3u） |
+| MinIO | 宿主 9002（S3 API）/ 9001（Console） | 内网对象存储，athena-system 文件存储；无二级域名入口（系统服务走容器网络 `minio:9000`，宿主经 portal stream 透传：API 9002→9000、Console 9001→9001，宿主 9000 已被 Portainer 占用）；bucket `athena-files`，根凭据与受限用户取 profile 的 `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`、`MINIO_ATHENA_ACCESS_KEY` / `MINIO_ATHENA_SECRET_KEY`，运行 `common/setup-minio.sh` 初始化 |
 
 全部端点统一为「域名 + 容器原生端口」。纯 TCP 协议端口由 nginx stream 透明转发（**端口号 = 原生默认**，也可用域名形式如 `mysql.glseven.local:3306`）：
-mysql 3306、postgres 5433（宿主为避开 NAS 自带 postgresql 的 5432，容器内仍是原生 5432）、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、ldap 389/636、nacos 8848/9848、registry 5000/5001（5000 Docker Hosted，5001 Docker Hub 代理）。
+mysql 3306、postgres 5433（宿主为避开 NAS 自带 postgresql 的 5432，容器内仍是原生 5432）、redis 6379、mongo 27017、AMQP 5673（宿主为避开 NAS 自带 rabbitmq-server 的 5672，容器内仍是原生 5672）、MQTT 1883、MQTT-WS 15675、kafka 29092（宿主/局域网客户端入口，双 listener 见下方「Kafka 双 listener」）、ldap 389/636、nacos 8848/9848、registry 5000/5001（5000 Docker Hosted，5001 Docker Hub 代理）、minio 9002/9001（宿主 9002 S3 API → 容器 9000，宿主 9001 Console → 容器 9001；宿主 9000 已被 Portainer 占用，仅内网使用）。
 
 仅容器网络内（未代理）：keycloak 管理端口 9000、filebeat 指标 5066、exporter 端口 9100 / 8080 / 9104 / 9121 / 9216 / 9115（node / cAdvisor / MySQL / Redis / Mongo / blackbox）；filebeat 与 exporter 均仅容器网络内，无用户界面，三类同步点检查中整体豁免。kafka PLAINTEXT 9092 虽经 stream 透传宿主，但 advertised 裸名 `kafka:9092` 宿主不可解析，协议层对宿主不可用，Kafka 客户端一律走 29092（见下方「Kafka 双 listener」）。
 
@@ -108,8 +109,8 @@ mysql 3306、postgres 5433（宿主为避开 NAS 自带 postgresql 的 5432，�
 - **env 分层**：每个服务一个 `<域>/env/<service>.env`，compose 通过 `env_file` 引用，只放非敏感配置；真实凭据统一放 gitignored profile（`.env.local` / `.env.sit`），由 compose `environment:` 以 `${VAR:?}` 注入，或由启动脚本经模板渲染到 `$DOCKER_VOLUME/runtime/<component>/`（生成物权限 600、不进 git）。
 - **compose 模板**：`common/base-service.yml` 提供 `service-base` / `service-common` / `service-healthy` 三层模板；各域服务用 `extends: *healthy`（无探针用 `*base`/`*common`）引用，公共字段不要重复。
 - **服务互访走服务名**（Docker DNS），不硬编码 IP；固定 IP 仅用于宿主侧排查与防火墙放行。
-- **配置档案**：`.env.local` / `.env.sit` 承载机器相关值与全部凭据（`PORT_BIND_IP`、`DOCKER_VOLUME`、`KAFKA_EXTERNAL_HOST`、`REDIS_PASSWORD`、`GRAFANA_ADMIN_PASSWORD`、`XXL_JOB_GROUP_ACCESS_TOKEN`、`KEYCLOAK_ADMIN_PASSWORD`、MySQL、MongoDB、RabbitMQ、Nacos、LDAP、Keycloak client secret 等；完整必填清单见 `common/preflight.sh` 的 `PROFILE_REQUIRED_KEYS`），由 `startup.sh --profile` 选择；缺任一必填键 preflight 会直接失败。两份 example 模板的凭据值均为占位 `CHANGE_ME`。`*.local.conf` 为本机专属 vhost，与 profile 均 gitignore。
-- **profile 口令字符约束**：部分口令会原样拼进 URL 或配置文件（模板渲染只做 sed 转义），取值需避开保留字符：`MONGO_ROOT_PASSWORD` 与 `MONGO_EXPRESS_PASSWORD`（分别用于 mongodb-exporter 的 `MONGODB_URI` 与 mongo-express healthcheck 的 basic-auth URL）避免 `/ ? # % @ :` 和空格；`MYSQL_EXPORTER_PASSWORD`（写入 `my.cnf`）避免 `#`、`;` 与换行；`LDAP_ADMIN_PASSWORD`（写入 RabbitMQ classic config 与 realm JSON）避免双引号、反斜杠与换行。
+- **配置档案**：`.env.local` / `.env.sit` 承载机器相关值与全部凭据（`PORT_BIND_IP`、`DOCKER_VOLUME`、`KAFKA_EXTERNAL_HOST`、`REDIS_PASSWORD`、`GRAFANA_ADMIN_PASSWORD`、`XXL_JOB_GROUP_ACCESS_TOKEN`、`KEYCLOAK_ADMIN_PASSWORD`、MySQL、MongoDB、RabbitMQ、Nacos、LDAP、Keycloak client secret、MinIO（`MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` / `MINIO_ATHENA_ACCESS_KEY` / `MINIO_ATHENA_SECRET_KEY`）等；完整必填清单见 `common/preflight.sh` 的 `PROFILE_REQUIRED_KEYS`），由 `startup.sh --profile` 选择；缺任一必填键 preflight 会直接失败。两份 example 模板的凭据值均为占位 `CHANGE_ME`。`*.local.conf` 为本机专属 vhost，与 profile 均 gitignore。
+- **profile 口令字符约束**：部分口令会原样拼进 URL 或配置文件（模板渲染只做 sed 转义），取值需避开保留字符：`MONGO_ROOT_PASSWORD` 与 `MONGO_EXPRESS_PASSWORD`（分别用于 mongodb-exporter 的 `MONGODB_URI` 与 mongo-express healthcheck 的 basic-auth URL）避免 `/ ? # % @ :` 和空格；`MYSQL_EXPORTER_PASSWORD`（写入 `my.cnf`）避免 `#`、`;` 与换行；`LDAP_ADMIN_PASSWORD`（写入 RabbitMQ classic config 与 realm JSON）避免双引号、反斜杠与换行；`MINIO_ATHENA_ACCESS_KEY` 与 `MINIO_ATHENA_SECRET_KEY`（用于 `MC_HOST_check` 验证 URL）避免 `/ ? # % @ :` 和空格。
 - **监控接入**：`observability/prometheus/conf/prometheus.yml` 抓取 12 个 job（原 5 个 + node-exporter / cAdvisor / mysqld / redis / mongodb / blackbox-http / blackbox-tcp；filebeat 5066 只有 JSON 自监控，不接 Prometheus）；kafka、elk、moontv 不接入的原因见文件内注释。全局抓取 30s、blackbox 60s，Prometheus 保留 7 天 / 5GB。
 - **告警与仪表盘**：规则在 `observability/prometheus/conf/rules/glseven.yml`，仅在 Prometheus `/alerts` 与 Grafana 总览面板可见（暂不部署 Alertmanager）。Grafana 预置 6 个仪表盘：Glseven Targets / Overview / Host / Containers / Databases / Availability（文件 `glseven-overview`、`glseven-host`、`glseven-containers`、`glseven-databases`、`glseven-availability`、`glseven-targets`）。
 - **MySQL exporter**：`mysqld-exporter` 的配置模板 `observability/mysqld-exporter/conf/my.cnf.tmpl` 在启动时从 profile 的 `MYSQL_EXPORTER_PASSWORD` 渲染到 `$DOCKER_VOLUME/runtime/mysqld-exporter/my.cnf`（权限 600、属主 65534）；用户名 `exporter`，口令取 profile，当前 dev 默认值见 profile（示例占位 `CHANGE_ME`）。全新卷由 `infra/mysql/docker-entrypoint-initdb.d/10-create-users.sh` 读取 profile 注入的 `MYSQL_EXPORTER_PASSWORD` 自动创建；存量卷按 profile 值手动执行（把 `<MYSQL_EXPORTER_PASSWORD>` 替换为 profile 中的实际值）：
@@ -177,6 +178,13 @@ mysql 3306、postgres 5433（宿主为避开 NAS 自带 postgresql 的 5432，�
 - 首次访问控制台时按提示初始化管理员用户 `nacos` 的密码；之后客户端需带凭据连接。
 - 回滚：只把 `NACOS_AUTH_ENABLE` 设为 `false` 并重建 nacos；不要删除 token/identity。
 
+### MinIO（内网对象存储，172.18.1.7）
+
+- `minio/minio:RELEASE.2025-04-22T22-12-26Z`，数据卷 `$DOCKER_VOLUME/minio/data`（容器以 root 运行，`DIR_SPECS` 属主 0）；`command: ["server", "/data", "--console-address", ":9001"]`。
+- 不直接发布宿主端口：S3 API 宿主 9002 → 容器 9000（宿主 9000 已被 Portainer 占用）、Console 宿主 9001 → 容器 9001，均由 `portal/conf/stream-conf.d/minio.conf` 透传；无二级域名入口，容器网络内客户端直接走 `http://minio:9000`。仅内网使用。
+- 初始化（幂等，容器内 `mc` 操作）：`MINIO_ROOT_USER=... MINIO_ROOT_PASSWORD=... MINIO_ATHENA_ACCESS_KEY=... MINIO_ATHENA_SECRET_KEY=... bash common/setup-minio.sh`。创建 bucket `athena-files`、仅授权该 bucket 的策略 `athena-files-rw`（对象读写/删除与 multipart）、受限用户并关联策略，最后以受限凭据 `mc ls` 验证。
+- athena-system 使用受限凭据写入其 `.env`（宿主手工）；bucket 默认私有，不提供匿名访问。
+
 ### 统一账号（SSO）
 
 OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；应用按能力接入（OIDC 或 LDAP）。`*.glseven.local` 由通配 DNS 解析到测试服务器（31.100）；容器内 issuer 通过 Docker 网络别名 `keycloak.glseven.local` 解析，不依赖宿主 hosts。
@@ -242,6 +250,8 @@ OpenLDAP 是唯一用户目录，Keycloak 联邦 LDAP 并作为 OIDC 门面；�
 | MySQL `keycloak` 用户 | `MYSQL_KEYCLOAK_PASSWORD` | mysql 注入 + `10-create-users.sh`；`security/docker-compose.yml` 以 `KC_DB_PASSWORD` 注入 keycloak |
 | MySQL `exporter` 用户 | `MYSQL_EXPORTER_PASSWORD` | mysql 注入 + `10-create-users.sh`；渲染到 `$DOCKER_VOLUME/runtime/mysqld-exporter/my.cnf`（模板 `observability/mysqld-exporter/conf/my.cnf.tmpl`） |
 | PostgreSQL 超级用户 | `POSTGRES_ROOT_PASSWORD` | `infra/docker-compose.yml` 注入 postgres（`POSTGRES_PASSWORD`，用户 `postgres`）；空卷首启由 `infra/postgres/docker-entrypoint-initdb.d/10-create-users.sh` 建 `openmaic` 角色与库 |
+| MinIO root | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | `infra/docker-compose.yml` 注入 minio；仅初始化与运维管理用，改后重建 minio |
+| MinIO athena-system 受限用户 | `MINIO_ATHENA_ACCESS_KEY` / `MINIO_ATHENA_SECRET_KEY` | `common/setup-minio.sh` 在 minio 容器内创建并关联 `athena-files-rw` 策略（仅授权 bucket `athena-files`）；athena 的 `.env` 由宿主手工写入同一对凭据 |
 | Redis | `REDIS_PASSWORD` | `infra/docker-compose.yml` redis（`--requirepass` / `REDISCLI_AUTH`）；`observability/docker-compose.yml` redis-exporter；`apps/docker-compose.yml` moontv（改后重建 redis 与 moontv） |
 | Mongo root | `MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD` | `infra/docker-compose.yml` 注入 mongo；`observability/docker-compose.yml` mongodb-exporter；`platform/docker-compose.yml` mongo-express 管理员连接 |
 | Mongo Express 登录 | `MONGO_EXPRESS_USERNAME` / `MONGO_EXPRESS_PASSWORD` | `platform/docker-compose.yml` 以 `ME_CONFIG_BASICAUTH_*` 注入 mongo-express |
@@ -411,7 +421,7 @@ BACKUP_DIR=/path KEEP_BACKUPS=14 bash backup.sh --profile sit   # 覆盖目录/�
 - 输出到 `${BACKUP_DIR:-$DOCKER_VOLUME/backup}/<YYYYmmdd-HHMMSS>/`，目录权限 700。
 - 内容：`mysql.sql`（全库）、`postgres.sql`（全库，`pg_dumpall`）、`mongo.archive.gz`、`gitlab-config.tar.gz`（存在时）、`MANIFEST.txt`。
 - 保留最近 7 份；成功后按目录名倒序裁剪。
-- 不备份 Nexus blob、Kafka/ELK 数据、Prometheus 指标；GitLab 仓库数据用 `docker exec gitlab gitlab-backup create`。
+- 不备份 Nexus blob、Kafka/ELK 数据、Prometheus 指标、MinIO 对象数据；GitLab 仓库数据用 `docker exec gitlab gitlab-backup create`。
 - 恢复：
   - 以下命令中的 `$DOCKER_VOLUME` 指当前档案里的实际路径；普通新 shell 未导出时，先 `source .env.sit`（或 `.env.local`）或手动替换。
   - MySQL：`docker exec -i mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < mysql.sql`（建议空库/新卷）。

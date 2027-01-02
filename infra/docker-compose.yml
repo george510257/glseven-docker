@@ -152,3 +152,25 @@ services:
         ipv4_address: 172.18.1.6
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+
+  minio:
+    # 内网对象存储（athena-system 文件存储）。9000/9001 不直接发布宿主端口：
+    # 宿主经 portal stream 访问（S3 API 宿主 9002 → 容器 9000，宿主 9000 已被 Portainer 占用；
+    # Console 宿主 9001 → 容器 9001）。bucket 与受限用户由 common/setup-minio.sh 初始化。
+    extends: *healthy
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    container_name: minio
+    hostname: minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      # 凭据来自 gitignored profile；:? 在缺失/为空时让启动直接失败。
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required (set it in the active profile)}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required (set it in the active profile)}
+    volumes:
+      - ${DOCKER_VOLUME:?DOCKER_VOLUME is required (set it in the active profile)}/minio/data:/data
+    networks:
+      glseven:
+        ipv4_address: 172.18.1.7
+    healthcheck:
+      # 镜像自带 curl（RELEASE.2025-04-22 实测存在）；探 S3 API 存活端点。
+      test: ["CMD-SHELL", "curl -f -s -o /dev/null http://127.0.0.1:9000/minio/health/live || exit 1"]

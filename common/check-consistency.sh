@@ -32,7 +32,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$SCRIPT_DIR" || exit 0
 
 # 纯协议服务：无 HTTP 界面，不需要 conf.d 与门户卡片（走 stream 或仅容器网络内）。
-PROTOCOL_ONLY="mysql redis mongo rabbitmq kafka openldap filebeat postgres"
+# minio 仅有 stream-conf.d（S3 API/Console 无子域名入口与门户卡片，宿主经 9002/9001 端口访问）。
+PROTOCOL_ONLY="mysql redis mongo rabbitmq kafka openldap filebeat postgres minio"
 # 有意无门户卡片但确有 HTTP 入口的服务（在 conf.d 里，只是没放导航）。
 NO_CARD_OK="elk"
 # 门户自身：对外二级域名为 portal.glseven.local，容器名/hostname 仍为 nginx。

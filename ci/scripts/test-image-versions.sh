@@ -16,6 +16,7 @@ infra/docker-compose.yml|redis|redis:8.12.2
 infra/docker-compose.yml|mongo|mongo:9.0.9
 infra/docker-compose.yml|rabbitmq|rabbitmq:4.4.2-management
 infra/docker-compose.yml|kafka|apache/kafka:4.4.0
+infra/docker-compose.yml|minio|minio/minio:RELEASE.2025-04-22T22-12-26Z
 observability/docker-compose.yml|prometheus|prom/prometheus:v3.17.0
 observability/docker-compose.yml|grafana|grafana/grafana:13.4.1
 observability/docker-compose.yml|node-exporter|prom/node-exporter:v1.13.1

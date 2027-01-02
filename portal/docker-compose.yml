@@ -16,7 +16,7 @@ services:
 # Portal 172.18.6.x ================================================================================
 
   nginx:
-    # 统一入口：http 虚拟主机（监听端口 = 容器原生端口，22 个 server 块，含根域兼容跳转与共享端口 default_server 兜底）+ stream TCP 透明转发（16 条原生端口）。
+    # 统一入口：http 虚拟主机（监听端口 = 容器原生端口，22 个 server 块，含根域兼容跳转与共享端口 default_server 兜底）+ stream TCP 透明转发（18 条原生端口）。
     # 全栈唯一持有宿主端口的容器；stream 静态上游依赖 portal 最后一批启动（compose-list.sh）。
     extends: *healthy
     image: nginx:1.30.9
@@ -56,6 +56,8 @@ services:
       - "${PORT_BIND_IP:-127.0.0.1}:5000:5000"    # stream → nexus3 Docker Registry（AirPlay 见 README）
       - "${PORT_BIND_IP:-127.0.0.1}:5001:5001"    # stream → nexus3 Docker Hub proxy（registry mirror）
       - "${PORT_BIND_IP:-127.0.0.1}:2222:2222"    # stream → gitlab SSH（容器 22，宿主避开 fnOS sshd，用常用替代 2222）
+      - "${PORT_BIND_IP:-127.0.0.1}:9002:9002"    # stream → minio S3 API（宿主 9000 已被 Portainer 占用）
+      - "${PORT_BIND_IP:-127.0.0.1}:9001:9001"    # stream → minio console
       - "${PORT_BIND_IP:-127.0.0.1}:1905:1905"    # http → iptv 直播源管理
     healthcheck:
       # 镜像内无 curl/wget（debian-slim 底座），沿用项目已验证的 bash /dev/tcp 探测模式；探门户监听 8080。

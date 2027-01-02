@@ -30,6 +30,10 @@ required_new_keys=(
   MYSQL_KEYCLOAK_PASSWORD
   MYSQL_EXPORTER_PASSWORD
   POSTGRES_ROOT_PASSWORD
+  MINIO_ROOT_USER
+  MINIO_ROOT_PASSWORD
+  MINIO_ATHENA_ACCESS_KEY
+  MINIO_ATHENA_SECRET_KEY
   MONGO_ROOT_USERNAME
   MONGO_ROOT_PASSWORD
   MONGO_EXPRESS_USERNAME
@@ -87,7 +91,7 @@ weak_out="$(
 )"
 assert_contains "$weak_out" "WARN:" "weak profile must emit WARN"
 assert_contains "$weak_out" "PORT_BIND_IP" "all-interface bind must warn on PORT_BIND_IP"
-assert_contains "$weak_out" "25 个宿主端口" "all-interface bind warning must mention 25 host ports"
+assert_contains "$weak_out" "27 个宿主端口" "all-interface bind warning must mention 27 host ports"
 assert_contains "$weak_out" "REDIS_PASSWORD" "weak REDIS_PASSWORD must warn"
 assert_contains "$weak_out" "MYSQL_ROOT_PASSWORD" "weak MYSQL_ROOT_PASSWORD must warn"
 assert_contains "$weak_out" "POSTGRES_ROOT_PASSWORD" "weak POSTGRES_ROOT_PASSWORD must warn"
