@@ -116,5 +116,5 @@ L5	mem-gitlab	mem	gitlab			3800		sit	host	fail	调参后预算
 L5	mem-nacos	mem	nacos			1800		all	host	fail	调参后预算
 L5	mem-nexus	mem	nexus3			1300		all	host	fail	调参后预算
 L5	mem-keycloak	mem	keycloak			900		all	host	fail	调参后预算
-L5	mem-prometheus	mem	prometheus			900		all	host	fail	调参后预算
+L5	mem-prometheus	mem	prometheus			1200		all	host	fail	调参后预算
 L5	mem-total	mem				19000		all	host	fail	32 个 glseven 容器之和
